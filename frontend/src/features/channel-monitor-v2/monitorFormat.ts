@@ -6,7 +6,7 @@
  * request/error/token counts in user-facing surfaces.
  */
 
-import type { HealthScoreBand, HealthState, MonitorHealth } from '@/api/channelMonitorV2'
+import type { HealthScoreBand, HealthState, MonitorCoverage, MonitorHealth } from '@/api/channelMonitorV2'
 import { formatCompactNumber } from '@/utils/format'
 
 export function monitorIntlLocale(): string {
@@ -75,6 +75,20 @@ export function formatMonitorSuccessRate(successRequests: number, requestCount: 
 
 export function formatMonitorSuccessRateFromError(errorRate: number): string {
   return formatMonitorPercent(1 - (errorRate || 0))
+}
+
+export function monitorBucketStarts(coverage: MonitorCoverage): string[] {
+  const step = Math.max(60, coverage.bucket_seconds) * 1000
+  const start = Date.parse(coverage.requested_start)
+  const requestedEnd = Date.parse(coverage.requested_end ?? '')
+  const end = requestedEnd > start ? requestedEnd : Date.parse(coverage.data_through)
+  if (![start, end, step].every(Number.isFinite) || start >= end) return []
+
+  const starts: string[] = []
+  for (let cursor = Math.floor(start / step) * step; cursor < end; cursor += step) {
+    starts.push(new Date(cursor).toISOString())
+  }
+  return starts
 }
 
 /**

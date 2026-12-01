@@ -30,7 +30,16 @@ export default {
     groupBy: {
       label: 'Group by', platform: 'Platform', platformGroup: 'Platform / Group', platformModel: 'Platform / Model', platformGroupModel: 'Platform / Group / Model'
     },
-    trendView: { label: 'Trend view', pulse: 'Pulse matrix', line: 'Line chart' },
+    trendView: { label: 'Trend view', cards: 'Group cards', pulse: 'Pulse matrix', line: 'Line chart' },
+    cards: {
+      description: 'Live request metrics by platform and group',
+      expandAll: 'Expand all',
+      collapseAll: 'Collapse all',
+      groupCount: '{count} groups | {count} group | {count} groups',
+      intervalCount: '{count} intervals | {count} interval | {count} intervals',
+      noCoverage: 'No statistics for this interval yet',
+      status: { healthy: 'Healthy', warning: 'Watch', critical: 'Critical', unknown: 'No data or insufficient samples' },
+    },
     healthMode: { label: 'Health display', overall: 'Overall', success: 'Error rate', ttft: 'First token', cache: 'Cache rate' },
     tabs: { aria: 'Detail dimension', models: 'Models', errors: 'Error reasons', users: 'User ranking' },
     metrics: {

@@ -89,8 +89,7 @@
           </div>
         </div>
 
-        <!-- Single compact toolbar row: range · filters · view controls -->
-        <div class="monitor-toolbar flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 py-3 sm:gap-2 sm:px-5">
+        <div class="monitor-toolbar flex flex-wrap items-center gap-1.5 px-4 py-3 sm:gap-2 sm:px-5">
           <div
             class="tabs inline-flex shrink-0"
             role="group"
@@ -141,24 +140,25 @@
             {{ t('channelMonitorV2.clearFilters') }}
           </button>
 
-          <span class="mx-0.5 hidden h-5 w-px shrink-0 bg-gray-200 dark:bg-dark-700 md:block" aria-hidden="true"></span>
-
-          <Select
-            v-model="matrixGroupBy"
-            :options="matrixGroupOptions"
-            :placeholder="t('channelMonitorV2.groupBy.label')"
-            class="monitor-toolbar-select w-[7.5rem] shrink-0 sm:w-[8.5rem]"
-          />
-
           <div
-            class="tabs inline-flex shrink-0"
+            class="tabs inline-flex max-w-full flex-wrap sm:ml-auto"
             role="group"
             :aria-label="t('channelMonitorV2.trendView.label')"
           >
             <button
               type="button"
               class="tab !px-2 !py-1 text-xs"
+              :class="trendView === 'cards' ? 'tab-active' : ''"
+              :aria-pressed="trendView === 'cards'"
+              @click="trendView = 'cards'"
+            >
+              {{ t('channelMonitorV2.trendView.cards') }}
+            </button>
+            <button
+              type="button"
+              class="tab !px-2 !py-1 text-xs"
               :class="trendView === 'pulse' ? 'tab-active' : ''"
+              :aria-pressed="trendView === 'pulse'"
               @click="trendView = 'pulse'"
             >
               {{ t('channelMonitorV2.trendView.pulse') }}
@@ -167,15 +167,23 @@
               type="button"
               class="tab !px-2 !py-1 text-xs"
               :class="trendView === 'line' ? 'tab-active' : ''"
+              :aria-pressed="trendView === 'line'"
               @click="trendView = 'line'"
             >
               {{ t('channelMonitorV2.trendView.line') }}
             </button>
           </div>
+        </div>
 
+        <div v-if="trendView === 'pulse'" class="flex flex-wrap items-center gap-2 px-4 pb-3 sm:px-5">
+          <Select
+            v-model="matrixGroupBy"
+            :options="matrixGroupOptions"
+            :placeholder="t('channelMonitorV2.groupBy.label')"
+            class="monitor-toolbar-select w-[7.5rem] shrink-0 sm:w-[8.5rem]"
+          />
           <div
-            v-if="trendView === 'pulse'"
-            class="tabs inline-flex shrink-0"
+            class="tabs inline-flex max-w-full flex-wrap"
             role="group"
             :aria-label="t('channelMonitorV2.healthMode.label')"
           >
@@ -195,7 +203,7 @@
 
       <!-- Overview KPI: success · TTFT · tokens/s(optional) · cache · (+ RPM when throughput visible) -->
       <section
-        v-if="snapshot"
+        v-if="snapshot && trendView !== 'cards'"
         class="grid grid-cols-2 gap-3 sm:grid-cols-3"
         :class="showThroughput ? 'xl:grid-cols-5' : 'xl:grid-cols-4'"
         :aria-label="t('channelMonitorV2.summaryAria')"
@@ -235,7 +243,7 @@
         />
       </section>
       <section
-        v-else-if="loading"
+        v-else-if="loading && trendView !== 'cards'"
         class="grid grid-cols-2 gap-3 sm:grid-cols-3"
         :class="showThroughput ? 'xl:grid-cols-5' : 'xl:grid-cols-4'"
         aria-hidden="true"
@@ -248,21 +256,26 @@
       </section>
 
       <div class="relative min-h-[320px]">
+        <MonitorGroupCards
+          v-if="trendView === 'cards' && currentMatrix"
+          :rows="currentMatrix.items"
+          :coverage="currentMatrix.coverage"
+        />
         <MonitorTrendChart
-          v-if="trendView === 'line'"
+          v-else-if="trendView === 'line'"
           :trend="snapshot?.trend || []"
           :coverage="snapshot?.coverage || null"
           :loading="loading && !snapshot"
         />
         <RelayPulseMatrix
-          v-else-if="matrix"
+          v-else-if="trendView === 'pulse' && currentMatrix"
           :rows="matrixRows"
-          :coverage="matrix.coverage"
+          :coverage="currentMatrix.coverage"
           :health-mode="healthMode"
           :show-throughput="showThroughput"
         />
         <div
-          v-else-if="loading"
+          v-else-if="loading || refreshing"
           class="card flex min-h-[320px] items-center justify-center !rounded-3xl !border-0 text-sm text-gray-400 shadow-sm ring-1 ring-gray-900/5 dark:ring-dark-700"
         >
           <span class="animate-pulse">{{ t('common.loading') }}</span>
@@ -467,6 +480,7 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import Select from '@/components/common/Select.vue'
 import FilterMultiSelect from '@/features/channel-monitor-v2/FilterMultiSelect.vue'
 import MetricCell from '@/features/channel-monitor-v2/MetricCell.vue'
+import MonitorGroupCards from '@/features/channel-monitor-v2/MonitorGroupCards.vue'
 import MonitorRankBadge from '@/features/channel-monitor-v2/MonitorRankBadge.vue'
 import MonitorTrendChart from '@/features/channel-monitor-v2/MonitorTrendChart.vue'
 import RelayPulseMatrix from '@/features/channel-monitor-v2/RelayPulseMatrix.vue'
@@ -503,7 +517,7 @@ import {
 
 type Tab = 'models' | 'errors' | 'users'
 type HealthMode = 'overall' | 'success' | 'ttft' | 'cache'
-type TrendView = 'pulse' | 'line'
+type TrendView = 'cards' | 'pulse' | 'line'
 
 const route = useRoute()
 const router = useRouter()
@@ -555,9 +569,11 @@ const activeTab = ref<Tab>(parseTab(route.query.tab, showUserRanking.value))
 const matrixGroupBy = ref<MonitorMatrixGroupBy>(parseMatrixGroupBy(route.query.group_by))
 const healthMode = ref<HealthMode>(parseHealthMode(route.query.health_mode))
 const trendView = ref<TrendView>(parseTrendView(route.query.trend_view))
+const requestedGroupBy = computed(() => trendView.value === 'pulse' ? matrixGroupBy.value : 'platform_group')
 const dimensions = ref<MonitorDimensions>({ platforms: [], groups: [], models: [] })
 const snapshot = ref<MonitorSnapshot | null>(null)
 const matrix = ref<MonitorMatrixResponse | null>(null)
+const currentMatrix = computed(() => matrix.value?.group_by === requestedGroupBy.value ? matrix.value : null)
 const modelRows = ref<MonitorModelRow[]>([])
 const errorRows = ref<MonitorErrorRow[]>([])
 const userRows = ref<MonitorUserRow[]>([])
@@ -653,7 +669,7 @@ const bootstrapPercent = computed(() => {
   return Math.min(100, Math.max(0, Math.round(raw)))
 })
 const matrixRows = computed(() => {
-  const items = matrix.value?.items || []
+  const items = currentMatrix.value?.items || []
   // platform_group views should only show real groups, never bare platform placeholders.
   if (matrixGroupBy.value === 'platform_group' || matrixGroupBy.value === 'platform_group_model') {
     return items.filter((row) => row.group_id != null && Number(row.group_id) > 0)
@@ -687,7 +703,8 @@ function parseHealthMode(value: unknown): HealthMode {
   return allowed.includes(value as HealthMode) ? (value as HealthMode) : 'overall'
 }
 function parseTrendView(value: unknown): TrendView {
-  return value === 'line' ? 'line' : 'pulse'
+  if (value === 'line' || value === 'pulse' || value === 'cards') return value
+  return matrixGroupBy.value !== 'platform_group' || healthMode.value !== 'overall' ? 'pulse' : 'cards'
 }
 function syncQuery() {
   void router.replace({
@@ -698,7 +715,7 @@ function syncQuery() {
       model: filter.value.models.join(',') || undefined,
       group_by: matrixGroupBy.value,
       health_mode: healthMode.value,
-      trend_view: trendView.value === 'line' ? 'line' : undefined,
+      trend_view: trendView.value,
       tab: activeTab.value,
     },
   })
@@ -719,7 +736,7 @@ async function loadDimensions(signal?: AbortSignal, id = sequence) {
 async function loadMetrics(signal?: AbortSignal, id = sequence) {
   const [nextSnapshot, nextMatrix] = await Promise.all([
     api.getSnapshot(filter.value, isAdmin.value, signal),
-    api.getMatrix(filter.value, matrixGroupBy.value, isAdmin.value, signal),
+    api.getMatrix(filter.value, requestedGroupBy.value, isAdmin.value, signal),
   ])
   if (id !== sequence) return
   snapshot.value = nextSnapshot
@@ -909,10 +926,8 @@ watch(
   },
   { deep: true }
 )
-watch(matrixGroupBy, () => {
-  syncQuery()
-  void reloadMetricsOnly(true)
-})
+watch(requestedGroupBy, () => void reloadMetricsOnly(true))
+watch(matrixGroupBy, syncQuery)
 watch(healthMode, syncQuery)
 watch(trendView, syncQuery)
 watch(activeTab, () => {
