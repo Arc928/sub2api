@@ -2,8 +2,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import type { MonitorCoverage, MonitorHealth, MonitorMetric } from '@/api/channelMonitorV2'
+import type { MonitorCoverage, MonitorDimensions, MonitorHealth, MonitorMetric } from '@/api/channelMonitorV2'
 import * as api from '@/api/channelMonitorV2'
+import FilterMultiSelect from '@/features/channel-monitor-v2/FilterMultiSelect.vue'
 import messages from '@/i18n/locales/en/channelMonitorV2'
 import ChannelStatusV2View from '../ChannelStatusV2View.vue'
 
@@ -32,8 +33,8 @@ const metrics: MonitorMetric = {
   cache_rate: 0.88,
   cache_rate_numerator: 0,
   cache_rate_denominator: 0,
-  ttft: { p50_ms: 2700, avg_ms: 3000, sample_count: 0 },
-  duration: { p50_ms: null, avg_ms: null, sample_count: 0 },
+  ttft: { p50_ms: 2700, p95_ms: null, avg_ms: 3000, sample_count: 0 },
+  duration: { p50_ms: null, p95_ms: null, avg_ms: null, sample_count: 0 },
 }
 const health: MonitorHealth = {
   overall: 'healthy', error_rate: 'healthy', ttft: 'healthy', minimum_sample: 50,
@@ -98,12 +99,17 @@ describe('V2 channel monitor card view', () => {
     expect(cards[0].text()).toContain('94.0%')
     expect(cards[0].text()).toContain('88.0%')
     expect(cards[0].text()).toContain('2.7s')
-    expect(cards[1].findAll('dd').slice(0, 2).map((metric) => metric.text())).toEqual(['—', '—'])
+    expect(cards[1].findAll('dd').map((metric) => metric.text())).toEqual(['—', '—', '—'])
     const intervals = cards[0].findAll('[role="img"][title]')
     expect(intervals).toHaveLength(3)
     expect(intervals[0].attributes('title')).toContain('Success rate 94.0%')
     expect(intervals[1].attributes('title')).toContain('No traffic')
     expect(intervals[2].attributes('title')).toContain('No statistics')
+
+    await intervals[0].trigger('focus')
+    expect(document.body.querySelector('[role="tooltip"]')?.textContent).toContain('Success rate 94.0%')
+    await intervals[0].trigger('blur')
+    expect(document.body.querySelector('[role="tooltip"]')).toBeNull()
 
     const buttons = wrapper.findAll('button')
     const platformButtons = wrapper.findAll('button[aria-controls]').filter((button) => button.attributes('aria-expanded') === 'true')
@@ -118,15 +124,119 @@ describe('V2 channel monitor card view', () => {
     expect(grids.every((grid) => grid.style.display === '')).toBe(true)
   })
 
-  it('retains a linked matrix dimension and fetches platform groups when switching to cards', async () => {
+  it('retains a linked matrix dimension, avoids redundant fetches via line view, and fetches platform groups for cards', async () => {
     const { wrapper, router } = await openMonitor('?trend_view=pulse&group_by=platform_model')
     expect(wrapper.find('relay-pulse-matrix-stub').exists()).toBe(true)
+    expect(api.getMatrix).toHaveBeenCalledTimes(1)
     expect(api.getMatrix).toHaveBeenCalledWith(expect.anything(), 'platform_model', false, expect.anything())
+
+    await wrapper.findAll('button').find((button) => button.text() === 'Line chart')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('monitor-trend-chart-stub').exists()).toBe(true)
+
+    await wrapper.findAll('button').find((button) => button.text() === 'Pulse matrix')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('relay-pulse-matrix-stub').exists()).toBe(true)
+    expect(api.getMatrix).toHaveBeenCalledTimes(1)
 
     await wrapper.findAll('button').find((button) => button.text() === 'Group cards')!.trigger('click')
     await flushPromises()
     expect(wrapper.findAll('article')).toHaveLength(2)
+    expect(api.getMatrix).toHaveBeenCalledTimes(2)
     expect(api.getMatrix).toHaveBeenLastCalledWith(expect.anything(), 'platform_group', false, expect.anything())
     expect(router.currentRoute.value.query).toMatchObject({ trend_view: 'cards', group_by: 'platform_model' })
+  })
+
+  it('keeps loading the filter catalog while switching to cards', async () => {
+    let resolveCatalog!: (value: MonitorDimensions) => void
+    vi.mocked(api.getDimensions).mockReturnValueOnce(
+      new Promise((resolve) => { resolveCatalog = resolve })
+    )
+    const { wrapper } = await openMonitor('?trend_view=pulse&group_by=platform_model')
+    const signal = vi.mocked(api.getDimensions).mock.calls[0][2]
+
+    await wrapper.findAll('button').find((button) => button.text() === 'Group cards')!.trigger('click')
+    expect(signal?.aborted).toBe(false)
+    resolveCatalog({
+      platforms: [{ value: 'openai', label: 'OpenAI', request_count: 0 }],
+      groups: [{ id: 1, name: 'Pro', platform: 'openai', request_count: 0 }],
+      models: [{ value: 'gpt-5', label: 'GPT-5', platform: 'openai', request_count: 0 }],
+    })
+    await flushPromises()
+
+    expect(wrapper.findAll('article')).toHaveLength(2)
+    expect(api.getDimensions).toHaveBeenCalledTimes(1)
+    expect(wrapper.findAllComponents(FilterMultiSelect).map((picker) => picker.props('options'))).toEqual([
+      [{ value: 'openai', label: 'OpenAI' }],
+      [{ value: '1', label: 'openai / Pro' }],
+      [{ value: 'gpt-5', label: 'openai / GPT-5' }],
+    ])
+  })
+
+  it('ignores a stale filter catalog after the range changes', async () => {
+    let resolveCatalog!: (value: MonitorDimensions) => void
+    vi.mocked(api.getDimensions)
+      .mockReturnValueOnce(new Promise((resolve) => { resolveCatalog = resolve }))
+      .mockResolvedValueOnce({
+        platforms: [{ value: 'grok', label: 'Grok', request_count: 0 }],
+        groups: [],
+        models: [],
+      })
+    const { wrapper } = await openMonitor()
+    const signal = vi.mocked(api.getDimensions).mock.calls[0][2]
+
+    await wrapper.findAll('button').find((button) => button.text() === '24h')!.trigger('click')
+    await flushPromises()
+    expect(signal?.aborted).toBe(true)
+    expect(api.getDimensions).toHaveBeenLastCalledWith(
+      { range: '24h', platforms: [], groupIds: [], models: [] }, false, expect.anything()
+    )
+
+    resolveCatalog({
+      platforms: [{ value: 'openai', label: 'OpenAI', request_count: 0 }],
+      groups: [],
+      models: [],
+    })
+    await flushPromises()
+    expect(wrapper.getComponent(FilterMultiSelect).props('options')).toEqual([{ value: 'grok', label: 'Grok' }])
+  })
+
+  it('distinguishes insufficient samples from no data in cards and platform summaries', async () => {
+    const unknownHealth: MonitorHealth = { ...health, overall: 'unknown', error_rate: 'unknown', ttft: 'unknown' }
+    vi.mocked(api.getMatrix).mockResolvedValueOnce({
+      group_by: 'platform_group',
+      coverage,
+      items: [
+        {
+          platform: 'openai', group_id: 1, group_name: 'Pro', metrics, health: unknownHealth,
+          buckets: [{ bucket_start: coverage.requested_start, metrics, health: unknownHealth }],
+        },
+        { platform: 'openai', group_id: 2, group_name: 'Team', metrics, health: unknownHealth, buckets: [] },
+        { platform: 'grok', group_id: 3, group_name: 'Super', metrics, health: unknownHealth, buckets: [] },
+      ],
+    })
+
+    const { wrapper } = await openMonitor()
+    const cards = wrapper.findAll('article')
+    expect(cards.map((card) => card.get('header > span').text())).toEqual([
+      'Insufficient samples', 'No data', 'No data',
+    ])
+    expect(cards[0].get('dl').text()).toContain('94.0%')
+    expect(cards[0].get('[role="img"]').attributes('title')).toContain('Insufficient samples')
+    const platformButtons = wrapper.findAll('button[aria-controls]')
+    expect(platformButtons[0].text()).toContain('Insufficient samples')
+    expect(platformButtons[1].text()).toContain('No data')
+  })
+
+  it('shows empty state instead of blank container when switching to cards fails', async () => {
+    const { wrapper } = await openMonitor('?trend_view=pulse&group_by=platform_model')
+    expect(wrapper.find('relay-pulse-matrix-stub').exists()).toBe(true)
+
+    vi.mocked(api.getMatrix).mockRejectedValueOnce(new Error('network error'))
+    await wrapper.findAll('button').find((button) => button.text() === 'Group cards')!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('article')).toHaveLength(0)
+    expect(wrapper.text()).toContain('No data to display')
   })
 })

@@ -10,7 +10,8 @@
       class="select-trigger flex cursor-pointer list-none items-center justify-between gap-1.5 text-left"
       :class="[
         isOpen ? 'select-trigger-open' : '',
-        compact ? 'h-8 rounded-lg !px-2 !py-1 text-xs' : 'h-[42px]',
+        modelValue.length > 0 ? '!border-primary-500/60 !bg-primary-50/40 dark:!bg-primary-900/20' : '',
+        compact ? '!min-h-0 h-8 rounded-lg !px-2.5 !py-1 text-xs' : 'h-[42px]',
       ]"
       :aria-expanded="isOpen"
       aria-haspopup="listbox"

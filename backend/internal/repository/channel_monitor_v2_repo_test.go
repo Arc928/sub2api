@@ -28,6 +28,25 @@ func TestChannelMonitorV2DateBinOriginIsUTC(t *testing.T) {
 	}
 }
 
+func TestChannelMonitorV2GroupInfoLoadsScopedRateMultipliers(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	repo := &channelMonitorV2Repository{db: db}
+
+	mock.ExpectQuery(`SELECT id, .*rate_multiplier FROM groups WHERE id = ANY\(\$1\) AND deleted_at IS NULL AND status = 'active'`).
+		WithArgs(pq.Array([]int64{1, 2})).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "platform", "rate_multiplier"}).
+			AddRow(1, "Standard", "openai", "0.1350").
+			AddRow(2, "Free", "openai", "0.0000"))
+
+	info, err := repo.loadChannelMonitorV2GroupInfo(context.Background(), []int64{1, 2})
+	require.NoError(t, err)
+	require.Equal(t, channelMonitorV2GroupInfo{name: "Standard", platform: "openai", rateMultiplier: 0.135}, info[1])
+	require.Equal(t, channelMonitorV2GroupInfo{name: "Free", platform: "openai", rateMultiplier: 0}, info[2])
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestChannelMonitorV2DisplayModelIsPlatformScoped(t *testing.T) {
 	cfg := service.ChannelMonitorV2Config{Platforms: []service.ChannelMonitorV2PlatformConfig{
 		{Platform: "openai", Enabled: true, Models: []string{"shared", "gpt-5"}},

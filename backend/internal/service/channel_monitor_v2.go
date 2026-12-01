@@ -244,13 +244,14 @@ type ChannelMonitorV2ModelRow struct {
 }
 
 type ChannelMonitorV2MatrixRow struct {
-	Platform  string                       `json:"platform"`
-	GroupID   *int64                       `json:"group_id,omitempty"`
-	GroupName string                       `json:"group_name,omitempty"`
-	Model     string                       `json:"model,omitempty"`
-	Metrics   ChannelMonitorV2Metric       `json:"metrics"`
-	Health    ChannelMonitorV2Health       `json:"health"`
-	Buckets   []ChannelMonitorV2TrendPoint `json:"buckets"`
+	Platform            string                       `json:"platform"`
+	GroupID             *int64                       `json:"group_id,omitempty"`
+	GroupName           string                       `json:"group_name,omitempty"`
+	GroupRateMultiplier *float64                     `json:"group_rate_multiplier,omitempty"`
+	Model               string                       `json:"model,omitempty"`
+	Metrics             ChannelMonitorV2Metric       `json:"metrics"`
+	Health              ChannelMonitorV2Health       `json:"health"`
+	Buckets             []ChannelMonitorV2TrendPoint `json:"buckets"`
 }
 
 type ChannelMonitorV2Matrix struct {

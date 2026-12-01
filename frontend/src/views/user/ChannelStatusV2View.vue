@@ -5,10 +5,10 @@
       <section
         class="card sticky top-0 z-20 !rounded-3xl !border-0 p-0 shadow-sm ring-1 ring-gray-900/5 backdrop-blur-sm dark:!bg-dark-800 dark:ring-dark-700 supports-[backdrop-filter]:bg-white/95 dark:supports-[backdrop-filter]:bg-dark-800/95"
       >
-        <header class="page-header mb-0 flex flex-wrap items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-dark-700 sm:px-6">
+        <header class="page-header mb-0 flex flex-wrap items-start justify-between gap-4 border-b border-gray-200/80 px-5 py-4 dark:border-dark-700 sm:px-6">
           <div class="min-w-0">
-            <h1 class="page-title flex items-center gap-2 text-xl font-black text-gray-900 dark:text-white">
-              <span class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-500 dark:bg-blue-900/30 dark:text-blue-400">
+            <h1 class="page-title flex items-center gap-2.5 text-xl font-black text-gray-900 dark:text-white">
+              <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary-500/12 text-primary-600 ring-1 ring-inset ring-primary-500/20 dark:bg-primary-500/15 dark:text-primary-300 dark:ring-primary-400/20">
                 <Icon name="chart" size="sm" />
               </span>
               {{ t('channelMonitorV2.title') }}
@@ -16,8 +16,12 @@
             <div class="page-description mt-1.5 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
               <span class="relative flex h-2 w-2 shrink-0">
                 <span
+                  v-if="!loading && !refreshing"
+                  class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"
+                ></span>
+                <span
                   class="relative inline-flex h-2 w-2 rounded-full"
-                  :class="loading || refreshing ? 'bg-gray-400' : 'bg-green-500'"
+                  :class="loading || refreshing ? 'bg-gray-400' : 'bg-emerald-500'"
                 ></span>
               </span>
               <span v-if="refreshing" class="inline-flex items-center gap-1 text-primary-600 dark:text-primary-300">
@@ -44,7 +48,7 @@
             </div>
           </div>
           <button
-            class="btn btn-secondary btn-icon flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100 text-gray-500 hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-400 dark:hover:bg-dark-600"
+            class="btn btn-secondary btn-icon flex !h-9 !w-9 items-center justify-center !rounded-xl border border-gray-200/80 bg-white/80 text-gray-500 shadow-sm transition-colors hover:bg-white hover:text-gray-900 dark:border-dark-600 dark:bg-dark-900/80 dark:text-dark-300 dark:hover:bg-dark-700 dark:hover:text-white"
             type="button"
             :title="t('common.refresh')"
             :disabled="loading"
@@ -91,7 +95,7 @@
 
         <div class="monitor-toolbar flex flex-wrap items-center gap-1.5 px-4 py-3 sm:gap-2 sm:px-5">
           <div
-            class="tabs inline-flex shrink-0"
+            class="tabs monitor-segmented inline-flex shrink-0"
             role="group"
             :aria-label="t('channelMonitorV2.timeRange')"
           >
@@ -99,7 +103,7 @@
               v-for="option in ranges"
               :key="option.value"
               type="button"
-              class="tab !px-2 !py-1 text-xs sm:!px-2.5"
+              class="tab !px-2.5 !py-1 text-xs"
               :class="filter.range === option.value ? 'tab-active' : ''"
               @click="setRange(option.value)"
             >
@@ -132,7 +136,7 @@
           />
           <button
             type="button"
-            class="btn btn-ghost btn-sm shrink-0 !px-2 !py-1 text-xs"
+            class="btn btn-ghost btn-sm shrink-0 !min-h-0 h-8 !rounded-lg !px-2.5 !py-1 text-xs"
             :disabled="!hasDimensionFilter"
             :class="!hasDimensionFilter ? 'opacity-40' : ''"
             @click="clearDimensions"
@@ -141,49 +145,55 @@
           </button>
 
           <div
-            class="tabs inline-flex max-w-full flex-wrap sm:ml-auto"
+            class="tabs monitor-segmented inline-flex max-w-full flex-wrap sm:ml-auto"
             role="group"
             :aria-label="t('channelMonitorV2.trendView.label')"
           >
             <button
               type="button"
-              class="tab !px-2 !py-1 text-xs"
+              class="tab inline-flex items-center gap-1.5 !px-2.5 !py-1 text-xs"
               :class="trendView === 'cards' ? 'tab-active' : ''"
               :aria-pressed="trendView === 'cards'"
               @click="trendView = 'cards'"
             >
+              <Icon name="grid" size="xs" aria-hidden="true" />
               {{ t('channelMonitorV2.trendView.cards') }}
             </button>
             <button
               type="button"
-              class="tab !px-2 !py-1 text-xs"
+              class="tab inline-flex items-center gap-1.5 !px-2.5 !py-1 text-xs"
               :class="trendView === 'pulse' ? 'tab-active' : ''"
               :aria-pressed="trendView === 'pulse'"
               @click="trendView = 'pulse'"
             >
+              <Icon name="chartBar" size="xs" aria-hidden="true" />
               {{ t('channelMonitorV2.trendView.pulse') }}
             </button>
             <button
               type="button"
-              class="tab !px-2 !py-1 text-xs"
+              class="tab inline-flex items-center gap-1.5 !px-2.5 !py-1 text-xs"
               :class="trendView === 'line' ? 'tab-active' : ''"
               :aria-pressed="trendView === 'line'"
               @click="trendView = 'line'"
             >
+              <Icon name="trendingUp" size="xs" aria-hidden="true" />
               {{ t('channelMonitorV2.trendView.line') }}
             </button>
           </div>
         </div>
 
-        <div v-if="trendView === 'pulse'" class="flex flex-wrap items-center gap-2 px-4 pb-3 sm:px-5">
+        <div
+          v-if="trendView === 'pulse'"
+          class="monitor-subtoolbar flex flex-wrap items-center gap-2 border-t border-gray-200/70 px-4 py-2.5 dark:border-dark-700/70 sm:px-5"
+        >
           <Select
             v-model="matrixGroupBy"
             :options="matrixGroupOptions"
             :placeholder="t('channelMonitorV2.groupBy.label')"
-            class="monitor-toolbar-select w-[7.5rem] shrink-0 sm:w-[8.5rem]"
+            class="monitor-toolbar-select w-[8rem] shrink-0 sm:w-[9rem]"
           />
           <div
-            class="tabs inline-flex max-w-full flex-wrap"
+            class="tabs monitor-segmented inline-flex max-w-full flex-wrap"
             role="group"
             :aria-label="t('channelMonitorV2.healthMode.label')"
           >
@@ -191,7 +201,7 @@
               v-for="option in healthModeOptions"
               :key="option.value"
               type="button"
-              class="tab !px-2 !py-1 text-xs"
+              class="tab !px-2.5 !py-1 text-xs"
               :class="healthMode === option.value ? 'tab-active' : ''"
               @click="healthMode = option.value"
             >
@@ -276,14 +286,50 @@
         />
         <div
           v-else-if="loading || refreshing"
-          class="card flex min-h-[320px] items-center justify-center !rounded-3xl !border-0 text-sm text-gray-400 shadow-sm ring-1 ring-gray-900/5 dark:ring-dark-700"
+          :class="
+            trendView === 'cards'
+              ? 'card overflow-hidden !rounded-2xl !border-0 p-4 shadow-sm ring-1 ring-gray-900/5 dark:!bg-dark-800 dark:ring-dark-700'
+              : 'card flex min-h-[320px] items-center justify-center !rounded-3xl !border-0 text-sm text-gray-400 shadow-sm ring-1 ring-gray-900/5 dark:ring-dark-700'
+          "
         >
-          <span class="animate-pulse">{{ t('common.loading') }}</span>
+          <template v-if="trendView === 'cards'">
+            <span class="sr-only">{{ t('common.loading') }}</span>
+            <div class="mb-4 flex items-center gap-3">
+              <div class="h-8 w-8 animate-pulse rounded-xl bg-gray-200/80 dark:bg-dark-700"></div>
+              <div class="h-4 w-28 animate-pulse rounded-md bg-gray-200/80 dark:bg-dark-700"></div>
+            </div>
+            <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div
+                v-for="i in 3"
+                :key="i"
+                class="h-44 animate-pulse rounded-2xl border border-gray-200/70 bg-white/70 p-4 dark:border-dark-700 dark:bg-dark-900/50"
+              >
+                <div class="flex items-center gap-2.5">
+                  <div class="h-9 w-9 rounded-xl bg-gray-200/80 dark:bg-dark-700"></div>
+                  <div class="h-4 w-24 rounded bg-gray-200/80 dark:bg-dark-700"></div>
+                </div>
+                <div class="mt-4 grid grid-cols-3 gap-2">
+                  <div v-for="j in 3" :key="j" class="h-14 rounded-xl bg-gray-100 dark:bg-dark-800"></div>
+                </div>
+                <div class="mt-4 h-7 rounded bg-gray-100 dark:bg-dark-800"></div>
+              </div>
+            </div>
+          </template>
+          <span v-else class="inline-flex items-center gap-2">
+            <LoadingSpinner size="sm" />
+            <span>{{ t('common.loading') }}</span>
+          </span>
         </div>
+        <EmptyState
+          v-else
+          class="card flex min-h-[320px] items-center justify-center !rounded-3xl !border-0 shadow-sm ring-1 ring-gray-900/5 dark:ring-dark-700"
+          :title="t('channelMonitorV2.empty.title')"
+          :description="t('channelMonitorV2.empty.description')"
+        />
       </div>
 
       <section class="card flex min-h-0 flex-col overflow-hidden !rounded-3xl !border-0 shadow-sm ring-1 ring-gray-900/5 dark:!bg-dark-800 dark:ring-dark-700">
-        <div class="border-b border-gray-100 px-5 pt-4 dark:border-dark-700 sm:px-6">
+        <div class="border-b border-gray-200/80 px-5 pt-4 dark:border-dark-700 sm:px-6">
           <nav class="tabs w-full max-w-md sm:w-auto" role="tablist" :aria-label="t('channelMonitorV2.tabs.aria')">
             <button
               v-for="item in tabs"
@@ -320,27 +366,35 @@
                   @click="drillModel(row)"
                 >
                   <td>
-                    <div class="flex items-center gap-2">
-                      <span :class="statusDot(row.health)" aria-hidden="true"></span>
-                      <div>
-                        <span class="block text-xs text-gray-500 dark:text-dark-400">{{ row.platform }}</span>
-                        <strong class="font-semibold text-gray-900 dark:text-white">
+                    <div class="flex items-center gap-2.5">
+                      <span
+                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset ring-black/5 dark:ring-white/10"
+                        :class="platformBadgeClass(row.platform)"
+                      >
+                        <PlatformIcon :platform="row.platform as GroupPlatform" size="xs" aria-hidden="true" />
+                      </span>
+                      <div class="min-w-0">
+                        <span class="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-dark-400">
+                          <span :class="statusDot(row.health)" aria-hidden="true"></span>
+                          <span>{{ platformDisplayName(row.platform) }}</span>
+                        </span>
+                        <strong class="block truncate font-semibold text-gray-900 dark:text-white">
                           {{ row.model === '__other__' ? t('channelMonitorV2.otherModels') : row.model }}
                         </strong>
                       </div>
                     </div>
                   </td>
-                  <td>
-                    <span class="block">{{ formatPercent(1 - row.metrics.error_rate) }}</span>
+                  <td class="tabular-nums">
+                    <span class="block font-medium text-gray-900 dark:text-white">{{ formatPercent(1 - row.metrics.error_rate) }}</span>
                     <small class="text-xs text-gray-400">{{ t('channelMonitorV2.metrics.errorRateValue', { value: formatPercent(row.metrics.error_rate) }) }}</small>
                   </td>
-                  <td>
-                    <span class="block">{{ formatMs(row.metrics.ttft.p50_ms) }}</span>
+                  <td class="tabular-nums">
+                    <span class="block font-medium text-gray-900 dark:text-white">{{ formatMs(row.metrics.ttft.p50_ms) }}</span>
                     <small class="text-xs text-gray-400">{{ latencyDetail(row.metrics.ttft) }}</small>
                   </td>
-                  <td v-if="showThroughput" :title="exactTps(row.metrics.tpm)">{{ formatTps(row.metrics.tpm) }}</td>
-                  <td>{{ formatPercent(row.metrics.cache_rate) }}</td>
-                  <td v-if="showThroughput">{{ formatRate(row.metrics.rpm) }}</td>
+                  <td v-if="showThroughput" class="font-medium tabular-nums" :title="exactTps(row.metrics.tpm)">{{ formatTps(row.metrics.tpm) }}</td>
+                  <td class="font-medium tabular-nums">{{ formatPercent(row.metrics.cache_rate) }}</td>
+                  <td v-if="showThroughput" class="font-medium tabular-nums">{{ formatRate(row.metrics.rpm) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -350,7 +404,7 @@
             <div
               v-for="row in errorRows"
               :key="row.category"
-              class="rounded-2xl bg-gray-50 p-4 text-sm dark:bg-dark-900/30"
+              class="monitor-error-card rounded-2xl p-4 text-sm transition-colors"
               :class="row.ignored ? 'opacity-60' : ''"
             >
               <button
@@ -475,8 +529,10 @@ import { useI18n } from 'vue-i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import Icon from '@/components/icons/Icon.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import Select from '@/components/common/Select.vue'
 import FilterMultiSelect from '@/features/channel-monitor-v2/FilterMultiSelect.vue'
 import MetricCell from '@/features/channel-monitor-v2/MetricCell.vue'
@@ -484,10 +540,13 @@ import MonitorGroupCards from '@/features/channel-monitor-v2/MonitorGroupCards.v
 import MonitorRankBadge from '@/features/channel-monitor-v2/MonitorRankBadge.vue'
 import MonitorTrendChart from '@/features/channel-monitor-v2/MonitorTrendChart.vue'
 import RelayPulseMatrix from '@/features/channel-monitor-v2/RelayPulseMatrix.vue'
+import { platformDisplayName } from '@/constants/platformCatalog'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
+import type { GroupPlatform } from '@/types'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { isChannelMonitorThroughputHidden, isChannelMonitorUserRankingHidden } from '@/utils/featureFlags'
+import { platformBadgeClass } from '@/utils/platformColors'
 import * as api from '@/api/channelMonitorV2'
 import type {
   HealthState,
@@ -569,11 +628,17 @@ const activeTab = ref<Tab>(parseTab(route.query.tab, showUserRanking.value))
 const matrixGroupBy = ref<MonitorMatrixGroupBy>(parseMatrixGroupBy(route.query.group_by))
 const healthMode = ref<HealthMode>(parseHealthMode(route.query.health_mode))
 const trendView = ref<TrendView>(parseTrendView(route.query.trend_view))
-const requestedGroupBy = computed(() => trendView.value === 'pulse' ? matrixGroupBy.value : 'platform_group')
+const requestedGroupBy = ref<MonitorMatrixGroupBy>(
+  trendView.value === 'cards' ? 'platform_group' : matrixGroupBy.value
+)
 const dimensions = ref<MonitorDimensions>({ platforms: [], groups: [], models: [] })
 const snapshot = ref<MonitorSnapshot | null>(null)
 const matrix = ref<MonitorMatrixResponse | null>(null)
-const currentMatrix = computed(() => matrix.value?.group_by === requestedGroupBy.value ? matrix.value : null)
+const currentMatrix = computed(() =>
+  matrix.value?.group_by === (trendView.value === 'cards' ? 'platform_group' : matrixGroupBy.value)
+    ? matrix.value
+    : null
+)
 const modelRows = ref<MonitorModelRow[]>([])
 const errorRows = ref<MonitorErrorRow[]>([])
 const userRows = ref<MonitorUserRow[]>([])
@@ -582,6 +647,7 @@ const tabLoading = ref(false)
 const refreshing = ref(false)
 const expandedErrors = ref(new Set<string>())
 let controller: AbortController | null = null
+let dimensionsController: AbortController | null = null
 let sequence = 0
 let autoRefreshTimer: number | null = null
 
@@ -721,16 +787,24 @@ function syncQuery() {
   })
 }
 /** Dimensions catalog: range only — never re-filtered by platform/group/model selection. */
-async function loadDimensions(signal?: AbortSignal, id = sequence) {
+async function loadDimensions() {
+  dimensionsController?.abort()
+  const request = new AbortController()
+  dimensionsController = request
   const rangeOnly: MonitorFilter = {
     range: filter.value.range,
     platforms: [],
     groupIds: [],
     models: [],
   }
-  const next = await api.getDimensions(rangeOnly, isAdmin.value, signal)
-  if (id !== sequence) return
-  dimensions.value = next
+  try {
+    const next = await api.getDimensions(rangeOnly, isAdmin.value, request.signal)
+    if (!request.signal.aborted) dimensions.value = next
+  } catch (error) {
+    if (!request.signal.aborted) {
+      appStore.showError(extractApiErrorMessage(error, t('channelMonitorV2.loadFailed')))
+    }
+  }
 }
 
 async function loadMetrics(signal?: AbortSignal, id = sequence) {
@@ -755,7 +829,7 @@ async function reload(silent = true) {
   try {
     // Catalog + metrics in parallel; catalog ignores dimension filters so options never shrink.
     await Promise.all([
-      loadDimensions(request.signal, id),
+      loadDimensions(),
       loadMetrics(request.signal, id),
     ])
   } catch (error) {
@@ -926,7 +1000,15 @@ watch(
   },
   { deep: true }
 )
-watch(requestedGroupBy, () => void reloadMetricsOnly(true))
+watch([trendView, matrixGroupBy], ([view, groupBy]) => {
+  if (view === 'line') return
+  const next: MonitorMatrixGroupBy = view === 'cards' ? 'platform_group' : groupBy
+  const changed = next !== requestedGroupBy.value
+  if (changed) requestedGroupBy.value = next
+  if (changed || (matrix.value?.group_by !== next && !loading.value && !refreshing.value)) {
+    void reloadMetricsOnly(true)
+  }
+})
 watch(matrixGroupBy, syncQuery)
 watch(healthMode, syncQuery)
 watch(trendView, syncQuery)
@@ -942,6 +1024,7 @@ watch(showUserRanking, (allowed) => {
 onMounted(() => void reload(false))
 onBeforeUnmount(() => {
   controller?.abort()
+  dimensionsController?.abort()
   if (autoRefreshTimer) window.clearInterval(autoRefreshTimer)
 })
 </script>
@@ -973,7 +1056,73 @@ onBeforeUnmount(() => {
 .matrix-select {
   min-width: 10rem;
 }
+.monitor-toolbar :deep(.select-trigger),
+.monitor-subtoolbar :deep(.select-trigger) {
+  min-height: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.75rem;
+}
+.monitor-segmented {
+  gap: 0.125rem;
+  border-radius: 0.625rem;
+  border: 1px solid rgb(var(--ui-border, 229 231 235));
+  background: rgb(var(--ui-surface-soft, 243 244 246) / 0.9);
+  padding: 0.1875rem;
+}
+.monitor-segmented .tab {
+  border: 0;
+  border-radius: 0.4375rem;
+  color: rgb(var(--ui-muted, 107 114 128));
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.monitor-segmented .tab:hover {
+  color: rgb(var(--ui-title, 17 24 39));
+}
+.monitor-segmented .tab-active {
+  background: rgb(var(--ui-field, 255 255 255));
+  color: rgb(var(--ui-title, 17 24 39));
+  box-shadow: 0 1px 2px rgb(20 20 19 / 0.08);
+}
+.monitor-error-card {
+  border: 1px solid rgb(var(--ui-border, 229 231 235));
+  background: rgb(var(--ui-field, 255 255 255));
+}
+.monitor-error-card:hover {
+  border-color: rgb(var(--ui-hairline-strong, 209 213 219));
+}
 details > summary::-webkit-details-marker {
   display: none;
+}
+</style>
+
+<style>
+:root.dark .monitor-segmented {
+  border-color: rgb(var(--ui-border, 55 65 81));
+  background: rgb(var(--ui-dark-950, 17 24 39) / 0.75);
+}
+
+:root.dark .monitor-segmented .tab {
+  color: rgb(var(--ui-muted, 156 163 175));
+}
+
+:root.dark .monitor-segmented .tab:hover {
+  color: rgb(var(--ui-title, 255 255 255));
+}
+
+:root.dark .monitor-segmented .tab-active {
+  background: rgb(var(--ui-selected, 51 47 42));
+  color: rgb(var(--ui-title, 255 255 255));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+
+:root.dark .monitor-error-card {
+  border-color: rgb(var(--ui-border, 55 65 81));
+  background: rgb(var(--ui-field, 31 30 27));
+}
+
+:root.dark .monitor-error-card:hover {
+  border-color: rgb(var(--ui-dark-500, 75 85 99));
 }
 </style>
