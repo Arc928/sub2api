@@ -23,6 +23,7 @@ func TestSyncPricingModels_AntigravityIncludesAnthropicAndGemini(t *testing.T) {
 		"gemini-4-argon": {"litellm_provider": "gemini", "mode": "chat", "input_cost_per_token": 2e-6, "output_cost_per_token": 1e-5},
 		"gemini-4-neon": {"litellm_provider": "gemini", "mode": "chat", "input_cost_per_token": 3e-6, "output_cost_per_token": 1.5e-5},
 		"gemini-2.5-pro": {"litellm_provider": "vertex_ai-language-models", "mode": "chat", "input_cost_per_token": 1.25e-6, "output_cost_per_token": 1e-5},
+		"gemini-embedding-001": {"litellm_provider": "vertex_ai-embedding-models", "mode": "embedding", "input_cost_per_token": 1.5e-7},
 		"gpt-5.4": {"litellm_provider": "openai", "mode": "chat", "input_cost_per_token": 2.5e-6, "output_cost_per_token": 1.5e-5}
 	}`
 	require.NoError(t, os.WriteFile(catalogPath, []byte(catalogJSON), 0o600))
@@ -44,7 +45,7 @@ func TestSyncPricingModels_AntigravityIncludesAnthropicAndGemini(t *testing.T) {
 	}{
 		{
 			platform: "antigravity",
-			want:     []string{"claude-sonnet-4-6", "gemini-4-argon", "gemini-4-neon"},
+			want:     []string{"claude-sonnet-4-6", "gemini-2.5-pro", "gemini-4-argon", "gemini-4-neon"},
 		},
 		{
 			platform: "gemini",

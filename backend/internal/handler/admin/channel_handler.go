@@ -646,20 +646,6 @@ func (h *ChannelHandler) GetModelDefaultPricing(c *gin.Context) {
 	})
 }
 
-// platformLiteLLMProviders maps a channel platform name to the corresponding
-// LiteLLM provider strings used in the pricing catalog.
-// Antigravity serves both Anthropic (Claude) and Gemini models, so it syncs both.
-func platformLiteLLMProviders(platform string) ([]string, bool) {
-	spec, ok := domain.LookupPlatform(platform)
-	if !ok || spec.LiteLLMProvider == "" {
-		return nil, false
-	}
-	if spec.ID == domain.PlatformAntigravity {
-		return []string{spec.LiteLLMProvider, "gemini"}, true
-	}
-	return []string{spec.LiteLLMProvider}, true
-}
-
 // SyncPricingModels 返回 LiteLLM 定价目录中指定平台的最新模型列表
 // GET /api/v1/admin/channels/pricing/sync-models?platform=anthropic
 func (h *ChannelHandler) SyncPricingModels(c *gin.Context) {
@@ -670,14 +656,14 @@ func (h *ChannelHandler) SyncPricingModels(c *gin.Context) {
 		return
 	}
 
-	providers, ok := platformLiteLLMProviders(platform)
-	if !ok {
+	spec, ok := domain.LookupPlatform(platform)
+	if !ok || spec.LiteLLMProvider == "" {
 		response.ErrorFrom(c, infraerrors.BadRequest("UNSUPPORTED_PLATFORM",
 			fmt.Sprintf("unsupported platform: %s", platform)).
 			WithMetadata(map[string]string{"param": "platform"}))
 		return
 	}
 
-	models := h.pricingService.ListModelNamesByProviders(providers...)
+	models := h.pricingService.ListModelNamesForPlatform(spec)
 	response.Success(c, gin.H{"models": models})
 }
