@@ -3,7 +3,7 @@
     class="relative isolate flex min-h-screen items-center justify-center overflow-hidden bg-canvas p-4 dark:bg-dark-950"
     :class="{ 'auth-home-background': homeBackground }"
   >
-    <HomeBackground v-if="homeBackground" :site-name="siteName" />
+    <HomeBackground v-if="homeBackground" :site-name="siteName" lightweight />
     <!-- Content Container -->
     <div class="relative z-10 w-full max-w-md">
       <!-- Logo/Brand -->

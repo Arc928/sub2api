@@ -26,7 +26,7 @@
    ============================================================ */
 
 window.Sub2APIHomeEffects = window.Sub2APIHomeEffects || {};
-window.Sub2APIHomeEffects.fluid = function (canvas) {
+window.Sub2APIHomeEffects.fluid = function (canvas, lightweight) {
   'use strict';
   const listeners = new AbortController();
   const lightColors = ['#f2f7ff', '#bcd4f7', '#8fb3ea', '#e8d9b8', '#f2f7ff'];
@@ -291,7 +291,7 @@ void main(){
 
   let gl = null;
   try { gl = canvas.getContext('webgl2', GL_ATTRS); } catch (e) { /* noop */ }
-  if (!gl) { canvas.style.display = 'none'; return; }
+  if (!gl) return;
 
   function compile(type, src) {
     const sh = gl.createShader(type);
@@ -308,13 +308,20 @@ void main(){
   function build(vsSrc, fsSrc) {
     const vs = compile(gl.VERTEX_SHADER, vsSrc);
     const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
-    if (!vs || !fs) return null;
+    if (!vs || !fs) {
+      if (vs) gl.deleteShader(vs);
+      if (fs) gl.deleteShader(fs);
+      return null;
+    }
     const p = gl.createProgram();
     gl.attachShader(p, vs);
     gl.attachShader(p, fs);
     gl.linkProgram(p);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
       console.warn('[fluid] link:', gl.getProgramInfoLog(p));
+      gl.deleteProgram(p);
       return null;
     }
     return p;
@@ -322,7 +329,11 @@ void main(){
 
   const flowProg = build(VERT, FLOW_FRAG);
   const mainProg = build(VERT, FLUID_FRAG);
-  if (!flowProg || !mainProg) { canvas.style.display = 'none'; return; }
+  if (!flowProg || !mainProg) {
+    if (flowProg) gl.deleteProgram(flowProg);
+    if (mainProg) gl.deleteProgram(mainProg);
+    return;
+  }
 
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -378,15 +389,21 @@ void main(){
     }
     const a = makeRT(w, h, d);
     const b = makeRT(w, h, d);
-    if (!a || !b) return false;
+    if (!a || !b) {
+      for (const rt of [a, b]) {
+        if (rt) { gl.deleteFramebuffer(rt.fbo); gl.deleteTexture(rt.tex); }
+      }
+      return false;
+    }
     if (rtP) { gl.deleteFramebuffer(rtP.fbo); gl.deleteTexture(rtP.tex); }
     if (rtQ) { gl.deleteFramebuffer(rtQ.fbo); gl.deleteTexture(rtQ.tex); }
     rtP = a; rtQ = b;
     return true;
   }
 
+  const maxDpr = lightweight ? 1 : 1.5;
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const cw = Math.max(1, canvas.clientWidth || window.innerWidth);
     const ch = Math.max(1, canvas.clientHeight || window.innerHeight);
     VW = Math.round(cw * dpr);
@@ -428,27 +445,18 @@ void main(){
     }, { passive: true, signal: listeners.signal });
   }
 
-  // 供 script.js 的粒子层复用同一股流
-  const sharedFlow = { vx: 0, vy: 0, influence: 0 };
-  window.__dshFlow = sharedFlow;
-
-  /* ---------------- 主循环（官网锁 30fps） ---------------- */
-
-  const FRAME_MS = 1000 / 30;
-  const startedAt = performance.now();
+  /* ---------------- 主循环 ---------------- */
+  const FRAME_MS = 1000 / (lightweight ? 20 : 30);
   let lastTick = 0;
-  let raf = 0;
   let ready = false;
 
   function frame(now) {
-    raf = requestAnimationFrame(frame);
-    if (document.hidden) { lastTick = now; return; }
     if (now - lastTick < FRAME_MS) return;
     lastTick = now - ((now - lastTick) % FRAME_MS);
 
     if (!ready) { ready = resize(); if (!ready) return; }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const cw = Math.round((canvas.clientWidth || window.innerWidth) * dpr);
     const ch = Math.round((canvas.clientHeight || window.innerHeight) * dpr);
     if (cw !== VW || ch !== VH) { ready = resize(); if (!ready) return; }
@@ -490,7 +498,7 @@ void main(){
     gl.bindTexture(gl.TEXTURE_2D, dst.tex);
     gl.uniform1i(MU.u_flowmap, 0);
 
-    const time = (performance.now() - startedAt) * 0.001 * (w.speed / 100);
+    const time = now * 0.001 * (w.speed / 100);
     gl.uniform1f(MU.u_time, time);
     gl.uniform2f(MU.u_resolution, VW, VH);
     gl.uniform1f(MU.u_scale, w.scale);
@@ -524,31 +532,16 @@ void main(){
     gl.uniform1f(MU.u_bloomStrength, w.bloomStrength);
 
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-
-    // 粗略估计指针处的流场强度，给粒子层
-    const speed = Math.hypot(mouse.svx, mouse.svy);
-    const totalStrength = w.mouseStrength * 0.3 + Math.min(speed * 3.0, 0.7) * w.mouseStrength;
-    sharedFlow.influence = pointerEnabled ? Math.min(1, totalStrength) : 0;
-    sharedFlow.vx = mouse.svx * (canvas.clientWidth || window.innerWidth);
-    sharedFlow.vy = -mouse.svy * (canvas.clientHeight || window.innerHeight);
   }
 
-  window.addEventListener('resize', () => { ready = resize(); }, { signal: listeners.signal });
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(raf); }, { signal: listeners.signal });
-  canvas.addEventListener('webglcontextrestored', () => { window.location.reload(); }, { signal: listeners.signal });
-
-  ready = resize();
-  raf = requestAnimationFrame(frame);
-  return () => {
+  function dispose() {
     listeners.abort();
-    cancelAnimationFrame(raf);
     for (const rt of [rtP, rtQ]) {
       if (rt) { gl.deleteFramebuffer(rt.fbo); gl.deleteTexture(rt.tex); }
     }
     gl.deleteBuffer(quad);
     gl.deleteProgram(flowProg);
     gl.deleteProgram(mainProg);
-    if (window.__dshFlow === sharedFlow) delete window.__dshFlow;
-  };
+  }
+  return { frame, dispose };
 };
-

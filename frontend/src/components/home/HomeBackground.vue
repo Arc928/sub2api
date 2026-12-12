@@ -45,11 +45,11 @@ import { ref } from 'vue'
 import HomeFooterBackdrop from './HomeFooterBackdrop.vue'
 import { useHomeEffects } from '@/composables/useHomeEffects'
 
-defineProps<{ siteName: string }>()
+const props = defineProps<{ siteName: string; lightweight?: boolean }>()
 
 const fluidCanvas = ref<HTMLCanvasElement | null>(null)
 const particleCanvas = ref<HTMLCanvasElement | null>(null)
-useHomeEffects(fluidCanvas, particleCanvas)
+useHomeEffects(fluidCanvas, particleCanvas, props.lightweight)
 </script>
 
 <style scoped>
@@ -90,6 +90,13 @@ useHomeEffects(fluidCanvas, particleCanvas)
 
 .particle-bg {
   z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fluid-bg,
+  .particle-bg {
+    visibility: hidden;
+  }
 }
 
 </style>

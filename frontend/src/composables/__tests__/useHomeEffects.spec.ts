@@ -6,12 +6,30 @@ describe('home effect lifecycle', () => {
   let scope: ReturnType<typeof effectScope>
   const fluidCleanup = vi.fn()
   const particleCleanup = vi.fn()
-  const fluid = vi.fn(() => fluidCleanup)
-  const particles = vi.fn(() => particleCleanup)
+  const fluidFrame = vi.fn()
+  const particleFrame = vi.fn()
+  const fluid = vi.fn(() => ({ frame: fluidFrame, dispose: fluidCleanup }))
+  const particles = vi.fn(() => ({ frame: particleFrame, dispose: particleCleanup }))
+  let motion: EventTarget & { matches: boolean }
+  let setInView: (visible: boolean) => void
+  const disconnect = vi.fn()
+  const schedule = vi.fn((_frame: FrameRequestCallback) => 1)
+  const cancel = vi.fn()
 
   beforeEach(() => {
     vi.resetModules()
     vi.clearAllMocks()
+    motion = Object.assign(new EventTarget(), { matches: false })
+    vi.stubGlobal('matchMedia', (query: string) => query.includes('reduced-motion') ? motion : { matches: false })
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        setInView = (isIntersecting) => callback([{ isIntersecting }])
+      }
+      observe() { setInView(true) }
+      disconnect = disconnect
+    })
+    vi.stubGlobal('requestAnimationFrame', schedule)
+    vi.stubGlobal('cancelAnimationFrame', cancel)
     Object.assign(window, { Sub2APIHomeEffects: { fluid, particles } })
     scope = effectScope()
   })
@@ -20,13 +38,14 @@ describe('home effect lifecycle', () => {
     scope.stop()
     document.querySelectorAll('script[src^="/fluid/"]').forEach(script => script.remove())
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
-  async function mountEffects() {
+  async function mountEffects(lightweight = false) {
     const { useHomeEffects } = await import('../useHomeEffects')
     const fluidCanvas = ref<HTMLCanvasElement | null>(null)
     const particleCanvas = ref<HTMLCanvasElement | null>(null)
-    scope.run(() => useHomeEffects(fluidCanvas, particleCanvas))
+    scope.run(() => useHomeEffects(fluidCanvas, particleCanvas, lightweight))
     fluidCanvas.value = document.createElement('canvas')
     particleCanvas.value = document.createElement('canvas')
     await nextTick()
@@ -34,7 +53,7 @@ describe('home effect lifecycle', () => {
   }
 
   async function finishScript(name: string, event = 'load') {
-    const script = document.querySelector(`script[src="/fluid/${name}.js"]`)
+    const script = document.querySelector(`script[src^="/fluid/${name}.js"]`)
     expect(script).not.toBeNull()
     script!.dispatchEvent(new Event(event))
     await flushPromises()
@@ -55,7 +74,7 @@ describe('home effect lifecycle', () => {
 
     expect(fluidCleanup).toHaveBeenCalledOnce()
     expect(particleCleanup).toHaveBeenCalledOnce()
-    expect(particles).toHaveBeenLastCalledWith(replacement)
+    expect(particles).toHaveBeenLastCalledWith(replacement, false)
     expect(document.querySelectorAll('script[src^="/fluid/"]')).toHaveLength(3)
     scope.stop()
     expect(particleCleanup).toHaveBeenCalledTimes(2)
@@ -69,6 +88,18 @@ describe('home effect lifecycle', () => {
     expect(particles).not.toHaveBeenCalled()
   })
 
+  it('defers initialization when the hero leaves view while scripts are loading', async () => {
+    await mountEffects()
+    setInView(false)
+    await loadAll()
+    expect(fluid).not.toHaveBeenCalled()
+    expect(particles).not.toHaveBeenCalled()
+    setInView(true)
+    await flushPromises()
+    expect(fluid).toHaveBeenCalledOnce()
+    expect(particles).toHaveBeenCalledOnce()
+  })
+
   it('keeps particles working when the fluid and optional vendor assets fail', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const refs = await mountEffects()
@@ -76,6 +107,62 @@ describe('home effect lifecycle', () => {
     await finishScript('vendor-svgs', 'error')
     await finishScript('particle-bg')
     expect(fluid).not.toHaveBeenCalled()
-    expect(particles).toHaveBeenCalledWith(refs.particleCanvas.value)
+    expect(particles).toHaveBeenCalledWith(refs.particleCanvas.value, false)
+  })
+
+  it('avoids downloads in reduced motion and respects live preference changes', async () => {
+    motion.matches = true
+    await mountEffects()
+    expect(document.querySelector('script[src^="/fluid/"]')).toBeNull()
+    motion.matches = false
+    motion.dispatchEvent(new Event('change'))
+    await loadAll()
+    expect(schedule).toHaveBeenCalledOnce()
+    motion.matches = true
+    motion.dispatchEvent(new Event('change'))
+    expect(cancel).toHaveBeenCalledOnce()
+    scope.stop()
+    motion.matches = false
+    motion.dispatchEvent(new Event('change'))
+    expect(schedule).toHaveBeenCalledOnce()
+    expect(disconnect).toHaveBeenCalledOnce()
+  })
+
+  it('pauses both layers offscreen or in a hidden tab and resumes without a clock jump', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    await mountEffects()
+    await loadAll()
+    schedule.mock.calls[0][0](100)
+    schedule.mock.calls[1][0](132)
+    expect(fluidFrame).toHaveBeenLastCalledWith(32)
+    setInView(false)
+    expect(cancel).toHaveBeenCalledOnce()
+    hidden.mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    setInView(true)
+    expect(schedule).toHaveBeenCalledTimes(3)
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    schedule.mock.calls[3][0](20000)
+    expect(particleFrame).toHaveBeenLastCalledWith(32)
+    expect(fluid).toHaveBeenCalledOnce()
+    expect(particles).toHaveBeenCalledOnce()
+  })
+
+  it('restores only the WebGL layer, keeping the lightweight profile on auth pages', async () => {
+    const { fluidCanvas, particleCanvas } = await mountEffects(true)
+    await loadAll()
+    const canvas = fluidCanvas.value!
+    expect(particles).toHaveBeenCalledWith(particleCanvas.value, true)
+    const lost = new Event('webglcontextlost', { cancelable: true })
+    canvas.dispatchEvent(lost)
+    expect(lost.defaultPrevented).toBe(true)
+    expect(fluidCleanup).toHaveBeenCalledOnce()
+    canvas.dispatchEvent(new Event('webglcontextrestored'))
+    await flushPromises()
+    expect(fluid).toHaveBeenCalledTimes(2)
+    expect(fluid).toHaveBeenLastCalledWith(canvas, true)
+    expect(particles).toHaveBeenCalledOnce()
+    expect(particleCleanup).not.toHaveBeenCalled()
   })
 })

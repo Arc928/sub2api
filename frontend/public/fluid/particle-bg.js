@@ -3,7 +3,7 @@
 // 粒子组成一个抽象的科技图案，指针经过时只推开"指针大小"的一小片，离开后柔和复位
 
 window.Sub2APIHomeEffects = window.Sub2APIHomeEffects || {};
-window.Sub2APIHomeEffects.particles = function (canvas) {
+window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
   'use strict';
   const listeners = new AbortController();
 
@@ -16,7 +16,7 @@ window.Sub2APIHomeEffects.particles = function (canvas) {
     patternCX: 0.755,     // 图案中心（画布比例）。右侧 y<419 是终端卡片上方的空档
     patternCY: 0.30,
     sampleStep: 3,        // 栅格采样步长(px)，越小越密
-    maxParticles: 2800,   // 上限，超出则等距抽样，保证小屏性能
+    maxParticles: lightweight ? 1200 : 2800,
     jitter: 0.7,          // 点位抖动，避免点阵过于死板
     patternInterval: 6000, // 图案轮换周期(ms)
 
@@ -48,14 +48,8 @@ window.Sub2APIHomeEffects.particles = function (canvas) {
     damping: 0.32,       // 阻尼（D）。改这两个值前先算 Δ，见上面注释
     maxSpeed: 5,         // 过阻尼不会过冲，限速可以放宽，免得削掉响应速度
 
-    /* 流体拖曳已注释掉；这两个参数保留，如需恢复可用 */
-    flowDragRadius: 110,
-    flowDrag: 0.0,
-
-    baseRadius: 0.60,
+    baseRadius: lightweight ? 0.85 : 0.60,
     glowScale: 3.0,      // 光晕相对粒子半径的倍率（点阵密，光晕要收小才不糊成一片）
-    connectionDistance: 46,
-    connectionOpacity: 0.0,  // 连线关掉：洞附近的白线会让"AI"字形显得乱
     idleTimeout: 2400,   // 指针静止多久后效果淡出(ms)
   };
 
@@ -84,9 +78,8 @@ window.Sub2APIHomeEffects.particles = function (canvas) {
   let targets = [];
   let patternIndex = 0;
   let morphPhase = 'idle';   // 'idle' | 'burst' | 'gather'
-  let morphTimer = null;
-  let animationId = 0;
-  let time = 0, lastNow = 0;
+  let lastSwitch = 0;
+  let lastTick = 0;
 
   const mouse = { x: -9999, y: -9999, active: false };
   let mouseOn = 0;
@@ -114,7 +107,7 @@ window.Sub2APIHomeEffects.particles = function (canvas) {
 
   /* ---------------- 尺寸 ---------------- */
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(window.devicePixelRatio || 1, lightweight ? 1.25 : 2);
     /* 画布现在由 CSS(inset:0) 撑到首屏容器大小，按实际盒模型取尺寸，
        避免 100vw 与 innerWidth 在出现滚动条时不一致。 */
     const rect = canvas.getBoundingClientRect();
@@ -347,6 +340,7 @@ window.Sub2APIHomeEffects.particles = function (canvas) {
     const oldTargets = targets;
     const newTargets = buildTargets(nextIdx);
     patternIndex = nextIdx;
+    if (!newTargets.length) return;
 
     const oldOrder = angleOrder(oldTargets);
     const newOrder = angleOrder(newTargets);
@@ -374,13 +368,6 @@ window.Sub2APIHomeEffects.particles = function (canvas) {
       p.vx += (dx / d) * burst + (Math.random() - 0.5) * 1.2;
       p.vy += (dy / d) * burst + (Math.random() - 0.5) * 1.2;
     }
-
-    morphPhase = 'burst';
-    clearTimeout(morphTimer);
-    morphTimer = setTimeout(() => {
-      morphPhase = 'gather';
-      morphTimer = setTimeout(() => { morphPhase = 'idle'; }, config.gatherMs);
-    }, config.burstMs);
   }
 
   /* ---------------- 粒子 ---------------- */
@@ -395,10 +382,9 @@ window.Sub2APIHomeEffects.particles = function (canvas) {
       this.radius = config.baseRadius + Math.random() * 0.5;
       this.brightness = 0.4 + Math.random() * 0.6;
       this.phase = Math.random() * Math.PI * 2;
-      this.displaced = 0; // 被推开的程度，用于连线高亮
     }
 
-    update(t, dt) {
+    update(t) {
       const tg = this.target;
 
       // 整体极缓慢呼吸（±1.2%），幅度再大字母就糊了
@@ -423,20 +409,6 @@ window.Sub2APIHomeEffects.particles = function (canvas) {
           ty += dy * inv * amount;
         }
       }
-
-      // 流体拖曳已关闭：原来的 window.__dshFlow 会让快速划过的鼠标把 AI 字形拧成漩涡，
-      // 与当前「清晰可读的 AI 字形」目标冲突。只保留指针近距离推开（半径 26px）。
-      // 如需恢复，把下面这段取消注释并把 flowDrag 调低（当前 2.2 对字形来说太强）：
-      // const flow = window.__dshFlow;
-      // if (flow && flow.influence > 0.02) {
-      //   const fdx = this.x - mouse.x, fdy = this.y - mouse.y;
-      //   const fd2 = fdx * fdx + fdy * fdy;
-      //   if (fd2 < config.flowDragRadius * config.flowDragRadius) {
-      //     const k = (1 - Math.sqrt(fd2) / config.flowDragRadius) * flow.influence * config.flowDrag;
-      //     this.vx += flow.vx * k * dt;
-      //     this.vy += flow.vy * k * dt;
-      //   }
-      // }
 
       // 归位弹簧。形变期间按阶段换参数：
       //   burst  —— 刚度压到近 0、衰减放慢(D 提高到 0.92)，粒子靠惯性真的飞散出去；
@@ -467,7 +439,6 @@ window.Sub2APIHomeEffects.particles = function (canvas) {
 
       this.x += this.vx;
       this.y += this.vy;
-      this.displaced = Math.hypot(tx - this.x, ty - this.y);
     }
 
     draw() {
@@ -491,50 +462,19 @@ window.Sub2APIHomeEffects.particles = function (canvas) {
     for (let i = 0; i < targets.length; i++) particles.push(new Particle(i));
   }
 
-  /* ---------------- 被打散的粒子之间拉出细丝 ---------------- */
-  function drawConnections() {
-    if (mouseOn < 0.02) return;
-
-    const R = config.mouseRadius * 2.2;
-    const cd = config.connectionDistance;
-    const nearby = [];
-    for (let i = 0; i < particles.length; i++) {
-      const p = particles[i];
-      const dx = p.x - mouse.x;
-      const dy = p.y - mouse.y;
-      if (dx * dx + dy * dy < R * R) nearby.push(p);
-    }
-
-    ctx.lineWidth = 0.6;
-    for (let i = 0; i < nearby.length; i++) {
-      const p1 = nearby[i];
-      for (let j = i + 1; j < nearby.length; j++) {
-        const p2 = nearby[j];
-        const dx = p1.x - p2.x;
-        const dy = p1.y - p2.y;
-        const d2 = dx * dx + dy * dy;
-        if (d2 > cd * cd) continue;
-        const dist = Math.sqrt(d2);
-        const a = (1 - dist / cd) * config.connectionOpacity * mouseOn *
-                  Math.min(1, (p1.displaced + p2.displaced) / 12);
-        if (a < 0.004) continue;
-        ctx.strokeStyle = 'rgba(255, 255, 255, ' + a.toFixed(3) + ')';
-        ctx.beginPath();
-        ctx.moveTo(p1.x, p1.y);
-        ctx.lineTo(p2.x, p2.y);
-        ctx.stroke();
-      }
-    }
-  }
-
   /* ---------------- 主循环（画布保持透明，底下的流体可见） ---------------- */
-  function frame(now) {
-    animationId = requestAnimationFrame(frame);
-    if (document.hidden) { lastNow = now; return; }
-
-    const dt = lastNow ? Math.min((now - lastNow) / 1000, 0.05) : 0.016;
-    lastNow = now;
-    time += dt * 1000;
+  const frameMs = 1000 / (lightweight ? 30 : 60);
+  function frame(time) {
+    if (time - lastTick < frameMs) return;
+    lastTick = time - ((time - lastTick) % frameMs);
+    if (patternList.length > 1 && time - lastSwitch >= config.patternInterval) {
+      switchPattern((patternIndex + 1) % patternList.length);
+      lastSwitch = time;
+    }
+    if (lastSwitch) {
+      const age = time - lastSwitch;
+      morphPhase = age < config.burstMs ? 'burst' : age < config.burstMs + config.gatherMs ? 'gather' : 'idle';
+    }
 
     mouseOn += ((mouse.active ? 1 : 0) - mouseOn) * 0.08;
 
@@ -543,14 +483,12 @@ window.Sub2APIHomeEffects.particles = function (canvas) {
     ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
 
     for (let i = 0; i < particles.length; i++) {
-      particles[i].update(time, dt);
+      particles[i].update(time);
       particles[i].draw();
     }
 
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    drawConnections();
-    ctx.globalAlpha = 1;
   }
 
   /* ---------------- 交互 ---------------- */
@@ -581,33 +519,9 @@ window.Sub2APIHomeEffects.particles = function (canvas) {
   window.addEventListener('resize', resize, { signal: listeners.signal });
 
   resize();
-  animationId = requestAnimationFrame(frame);
-
-  /* 图案轮换：AI 字样 → 各厂商 SVG 图标，循环重组。
-     页面切到后台时暂停，回来再续上，避免离屏空转。 */
-  let rotTimer = null;
-  if (patternList.length > 1) {
-    rotTimer = setInterval(() => {
-      switchPattern((patternIndex + 1) % patternList.length);
-    }, config.patternInterval);
-
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        clearInterval(rotTimer);
-        rotTimer = null;
-      } else if (!rotTimer) {
-        rotTimer = setInterval(() => {
-          switchPattern((patternIndex + 1) % patternList.length);
-        }, config.patternInterval);
-      }
-    }, { signal: listeners.signal });
-  }
-
-  return () => {
+  function dispose() {
     listeners.abort();
-    cancelAnimationFrame(animationId);
-    clearInterval(rotTimer);
-    clearTimeout(morphTimer);
     clearTimeout(idleTimer);
-  };
+  }
+  return { frame, dispose };
 };
