@@ -198,12 +198,12 @@ import { platformDisplayName } from '@/constants/platformCatalog'
 import type { GroupPlatform } from '@/types'
 import { platformAccentBarClass, platformBadgeClass } from '@/utils/platformColors'
 import {
+  formatMetricSuccessRate,
   formatMonitorMs,
   formatMonitorPercent,
-  formatMonitorSuccessRateFromError,
-  monitorBucketStarts,
   ttftDisplayState,
 } from './monitorFormat'
+import { groupIntervals, groupMonitorRows, groupStatusKey, indexGroupBuckets, type GroupEntry } from './monitorGroups'
 
 const props = defineProps<{ rows: MonitorMatrixRow[]; coverage: MonitorCoverage }>()
 const { t, locale } = useI18n()
@@ -247,13 +247,8 @@ const intervals = computed(() => {
     hour: '2-digit',
     minute: '2-digit',
   })
-  return monitorBucketStarts(props.coverage).map((start) => ({
-    start: Date.parse(start),
-    label: formatter.format(new Date(start)),
-  }))
+  return groupIntervals(props.coverage, (start) => formatter.format(start))
 })
-const coverageStart = computed(() => Date.parse(props.coverage.coverage_start))
-const dataThrough = computed(() => Date.parse(props.coverage.data_through))
 const bucketLabel = computed(() => {
   const seconds = props.coverage.bucket_seconds
   if (seconds >= 86400) return t('channelMonitorV2.bucket.days', { count: seconds / 86400 })
@@ -262,28 +257,16 @@ const bucketLabel = computed(() => {
 })
 
 const platforms = computed(() => {
-  const groups = new Map<string, MonitorMatrixRow[]>()
-  for (const row of props.rows) {
-    if (!row.group_id || row.group_id <= 0) continue
-    const rows = groups.get(row.platform) ?? []
-    rows.push(row)
-    groups.set(row.platform, rows)
-  }
-  return Array.from(groups, ([id, rows]) => {
-    const cards = rows.map((row) => {
-      // Public responses redact request counts, including when traffic is present.
-      const hasTraffic = row.buckets.length > 0
-      const status: HealthState = hasTraffic ? row.health.overall : 'unknown'
-      return {
-        id: row.group_id!,
-        name: row.group_name || '#' + row.group_id,
-        hasTraffic,
-        status,
-        statusLabel: compactStatusLabel(status, hasTraffic),
-        metrics: cardMetrics(row, hasTraffic),
-        timeline: cardTimeline(row),
-      }
-    })
+  return Array.from(groupMonitorRows(props.rows), ([id, rows]) => {
+    const cards = rows.map((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      hasTraffic: entry.hasTraffic,
+      status: entry.status,
+      statusLabel: compactStatusLabel(entry.status, entry.hasTraffic),
+      metrics: cardMetrics(entry),
+      timeline: cardTimeline(entry.row),
+    }))
     const status = aggregateStatus(cards.map((card) => card.status))
     return {
       id,
@@ -301,10 +284,7 @@ watch(() => props.rows, hideTooltip)
 onBeforeUnmount(hideTooltip)
 
 function compactStatusLabel(status: HealthState, hasTraffic: boolean): string {
-  if (status === 'unknown') {
-    return t(hasTraffic ? 'channelMonitorV2.cards.insufficientSamples' : 'channelMonitorV2.cards.noData')
-  }
-  return t('channelMonitorV2.cards.status.' + status)
+  return t(groupStatusKey(status, hasTraffic, 'cards'))
 }
 
 function aggregateStatus(states: HealthState[]): HealthState {
@@ -371,19 +351,19 @@ function positionTooltip(event: MouseEvent | FocusEvent) {
   tooltip.y = rect.top - 10
 }
 
-function cardMetrics(row: MonitorMatrixRow, hasTraffic: boolean) {
+function cardMetrics({ row, hasTraffic, successRate, cacheRate }: GroupEntry) {
   const { metrics, health } = row
   const hasTtft = hasTraffic && metrics.ttft.p50_ms != null
   const ttft = hasTtft ? formatMonitorMs(metrics.ttft.p50_ms) : '—'
   return [
     {
       label: t('channelMonitorV2.metrics.cacheRate'),
-      value: hasTraffic ? formatMonitorPercent(metrics.cache_rate) : '—',
+      value: cacheRate,
       valueClass: semanticMetricClass(health.cache, hasTraffic),
     },
     {
       label: t('channelMonitorV2.metrics.successRate'),
-      value: hasTraffic ? formatMonitorSuccessRateFromError(metrics.error_rate) : '—',
+      value: successRate,
       valueClass: semanticMetricClass(health.error_rate, hasTraffic, true),
     },
     {
@@ -395,16 +375,13 @@ function cardMetrics(row: MonitorMatrixRow, hasTraffic: boolean) {
 }
 
 function cardTimeline(row: MonitorMatrixRow) {
-  const buckets = new Map(row.buckets.map((bucket) => [Date.parse(bucket.bucket_start), bucket]))
-  return intervals.value.map(({ start, label }) => {
+  const buckets = indexGroupBuckets(row.buckets)
+  return intervals.value.map(({ start, label, covered, gapKey }) => {
     const bucket = buckets.get(start)
     if (!bucket) {
-      const covered = start + props.coverage.bucket_seconds * 1000 > coverageStart.value && start < dataThrough.value
-      const reason = covered ? 'channelMonitorV2.matrix.noTraffic' : 'channelMonitorV2.cards.noCoverage'
-      const lines = [label, t(reason)]
+      const lines = [label, t(gapKey)]
       return {
         start,
-        state: 'unknown' as const,
         swatchClass: covered ? colors.unknown : 'bg-gray-200/75 dark:bg-dark-700/60',
         lines,
         label: lines.join(' · '),
@@ -416,13 +393,12 @@ function cardTimeline(row: MonitorMatrixRow) {
     const lines = [
       label,
       compactStatusLabel(health.overall, true),
-      t('channelMonitorV2.metrics.successRateValue', { value: formatMonitorSuccessRateFromError(metrics.error_rate) }),
+      t('channelMonitorV2.metrics.successRateValue', { value: formatMetricSuccessRate(metrics) }),
       t('channelMonitorV2.metrics.cacheRateValue', { value: formatMonitorPercent(metrics.cache_rate) }),
       t('channelMonitorV2.metrics.ttftValue', { value: ttft }),
     ]
     return {
       start,
-      state: health.overall,
       swatchClass: colors[health.overall],
       lines,
       label: lines.join(' · '),

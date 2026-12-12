@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   formatLatencyKpiSecondary,
   formatLatencyPrivacy,
+  formatMetricSuccessRate,
   formatMonitorMs,
   formatMonitorNumber,
   formatMonitorPercent,
   formatMonitorRate,
   formatMonitorSuccessRate,
-  formatMonitorSuccessRateFromError,
   formatMonitorThroughput,
   formatMonitorTokensPerSecond,
   healthScoreClass,
@@ -72,9 +72,14 @@ describe('monitorFormat accuracy', () => {
     expect(formatMonitorSuccessRate(1, 3)).toBe('33.3%')
   })
 
-  it('derives success rate from error_rate without absolute counts', () => {
-    expect(formatMonitorSuccessRateFromError(0.1)).toBe('90.0%')
-    expect(formatMonitorSuccessRateFromError(0)).toBe('100.0%')
+  it('uses the true success rate even if ignored errors lower the scored error rate', () => {
+    expect(formatMetricSuccessRate({ success_rate: 0.8, error_rate: 0.15 })).toBe('80.0%')
+    expect(formatMetricSuccessRate({ success_rate: 0, error_rate: 0 })).toBe('0.00%')
+  })
+
+  it('falls back to error_rate for older payloads without success_rate', () => {
+    expect(formatMetricSuccessRate({ error_rate: 0.1 })).toBe('90.0%')
+    expect(formatMetricSuccessRate({ error_rate: 0 })).toBe('100.0%')
   })
 
   it('maps continuous scores to multi-stop bands', () => {

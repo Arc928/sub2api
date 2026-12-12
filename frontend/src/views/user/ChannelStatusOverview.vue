@@ -1,11 +1,15 @@
 <template>
   <AppLayout>
     <div class="mx-auto max-w-[1600px] space-y-3">
-      <div class="flex justify-end">
+      <div class="flex flex-wrap justify-end gap-2">
         <button type="button" class="btn btn-secondary btn-sm" :aria-pressed="desktopView" @click="desktopView = !desktopView">
           <Icon name="grid" size="sm" aria-hidden="true" />
           {{ t(desktopView ? 'channelMonitorV2.overview.responsiveView' : 'channelMonitorV2.overview.desktopView') }}
         </button>
+        <RouterLink class="btn btn-primary btn-sm" :to="{ path: route.path, query: { range, trend_view: 'cards' } }">
+          {{ t('channelMonitorV2.overview.details') }}
+          <Icon name="arrowRight" size="sm" aria-hidden="true" />
+        </RouterLink>
       </div>
 
       <div :class="desktopView ? 'overflow-x-auto' : ''">
@@ -79,11 +83,11 @@
                   {{ t('channelMonitorV2.cards.groupCount', platform.rows.length) }}
                 </span>
               </h2>
-              <div class="card overflow-x-auto !rounded-2xl">
+              <div class="card overflow-x-auto !rounded-2xl" :class="{ 'responsive-groups': !desktopView }">
                 <table class="table min-w-[58rem] table-fixed tabular-nums" :aria-label="platform.label">
                   <colgroup>
-                    <col class="w-1/4" />
-                    <col class="w-[8%]" />
+                    <col class="w-[22%]" />
+                    <col class="w-[11%]" />
                     <col class="w-[13%]" />
                     <col class="w-[9%]" />
                     <col class="w-[10%]" />
@@ -93,8 +97,8 @@
                   <thead>
                     <tr class="text-xs leading-tight">
                       <th scope="col">{{ t('channelMonitorV2.overview.groupName') }}</th>
-                      <th scope="col">{{ t('channelMonitorV2.overview.rate') }}</th>
-                      <th scope="col">{{ t('channelMonitorV2.overview.currentStatus') }}</th>
+                      <th scope="col">{{ t('channelMonitorV2.overview.baseRate') }}</th>
+                      <th scope="col">{{ t('channelMonitorV2.overview.rangeStatus', { range }) }}</th>
                       <th scope="col">{{ t('channelMonitorV2.metrics.successRate') }}</th>
                       <th scope="col">{{ t('channelMonitorV2.overview.cacheHitRate') }}</th>
                       <th scope="col">{{ t('channelMonitorV2.overview.averageTtftShort') }}</th>
@@ -102,26 +106,35 @@
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="entry in platform.rows" :key="entry.row.group_id">
+                    <tr v-for="entry in platform.rows" :key="entry.id">
                       <th scope="row" class="monitor-group-name break-words !bg-transparent font-semibold">
-                        {{ entry.row.group_name || '#' + entry.row.group_id }}
+                        <RouterLink
+                          class="text-primary-600 underline-offset-2 hover:underline dark:text-primary-300"
+                          :to="{
+                            path: route.path,
+                            query: { range, platform: platform.id, group: entry.id, trend_view: 'pulse', group_by: 'platform_model' },
+                          }"
+                        >
+                          {{ entry.name }}
+                          <Icon name="chevronRight" size="xs" class="inline-block" aria-hidden="true" />
+                        </RouterLink>
                       </th>
-                      <td>
+                      <td class="monitor-rate" :data-label="t('channelMonitorV2.overview.baseRate')">
                         <span v-if="entry.row.group_rate_multiplier != null" class="badge badge-primary whitespace-nowrap">
                           {{ t('channelMonitorV2.overview.multiplier', { value: rateFormatter.format(entry.row.group_rate_multiplier) }) }}
                         </span>
                         <span v-else>—</span>
                       </td>
-                      <td>
+                      <td class="monitor-status" :data-label="t('channelMonitorV2.overview.rangeStatus', { range })">
                         <span class="badge whitespace-nowrap" :class="statusClasses[entry.status]">
                           <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true"></span>
                           {{ entry.statusLabel }}
                         </span>
                       </td>
-                      <td>{{ entry.hasTraffic ? formatMonitorSuccessRateFromError(entry.row.metrics.error_rate) : '—' }}</td>
-                      <td>{{ entry.hasTraffic ? formatMonitorPercent(entry.row.metrics.cache_rate) : '—' }}</td>
-                      <td>{{ formatMonitorMs(entry.hasTraffic ? entry.row.metrics.ttft.avg_ms : null) }}</td>
-                      <td>
+                      <td :data-label="t('channelMonitorV2.metrics.successRate')">{{ entry.successRate }}</td>
+                      <td :data-label="t('channelMonitorV2.overview.cacheHitRate')">{{ entry.cacheRate }}</td>
+                      <td :data-label="t('channelMonitorV2.overview.averageTtftShort')">{{ formatMonitorMs(entry.hasTraffic ? entry.row.metrics.ttft.avg_ms : null) }}</td>
+                      <td class="monitor-trend" :data-label="t('channelMonitorV2.overview.healthWindow', { range })">
                         <div
                           v-if="entry.slots.length"
                           class="flex gap-0.5"
@@ -190,7 +203,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useStorage } from '@vueuse/core'
 import { getMatrix, getSnapshot } from '@/api/channelMonitorV2'
-import type { HealthState, LatencyMetric, MonitorMatrixBucket, MonitorMatrixResponse, MonitorMatrixRow, MonitorRange, MonitorSnapshot } from '@/api/channelMonitorV2'
+import type { HealthState, MonitorMatrixBucket, MonitorMatrixResponse, MonitorRange, MonitorSnapshot } from '@/api/channelMonitorV2'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
@@ -199,12 +212,13 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import { platformDisplayName } from '@/constants/platformCatalog'
 import MetricCell from '@/features/channel-monitor-v2/MetricCell.vue'
 import {
-  formatLatencyPrivacy,
+  formatMetricLatency,
+  formatMetricSuccessRate,
   formatMonitorMs,
   formatMonitorPercent,
-  formatMonitorSuccessRateFromError,
-  monitorBucketStarts,
 } from '@/features/channel-monitor-v2/monitorFormat'
+import { groupIntervals, groupMonitorRows, groupStatusKey, indexGroupBuckets } from '@/features/channel-monitor-v2/monitorGroups'
+import { useMonitorRefresh } from '@/features/channel-monitor-v2/useMonitorRefresh'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import type { GroupPlatform } from '@/types'
@@ -226,7 +240,6 @@ const loading = ref(true)
 const loadError = ref('')
 const tooltip = shallowRef<{ cell: HTMLElement; lines: string[]; x: number; y: number; above: boolean }>()
 let request: AbortController | undefined
-let refreshTimer: number | undefined
 
 const coverage = computed(() => currentData.value?.matrix.coverage)
 const bucketMinutes = computed(() => (coverage.value?.bucket_seconds || minutesPerBucket[range.value] * 60) / 60)
@@ -241,12 +254,9 @@ const updatedThrough = computed(() => {
 
 const intervals = computed(() => {
   if (!coverage.value) return []
-  const step = coverage.value.bucket_seconds * 1000
-  return monitorBucketStarts(coverage.value).map((start) => {
-    const timestamp = Date.parse(start)
-    const label = timeFormatter.value.format(timestamp) + ' – ' + timeFormatter.value.format(timestamp + step)
-    return { timestamp, label }
-  })
+  return groupIntervals(coverage.value, (start, end) =>
+    timeFormatter.value.format(start) + ' – ' + timeFormatter.value.format(end)
+  )
 })
 const trendColors: Record<HealthState, string> = {
   healthy: 'bg-emerald-500',
@@ -262,68 +272,46 @@ const statusClasses: Record<HealthState, string> = {
 }
 
 const platforms = computed(() => {
-  const grouped = new Map<string, MonitorMatrixRow[]>()
-  for (const row of currentData.value?.matrix.items ?? []) {
-    if ((row.group_id ?? 0) <= 0) continue
-    const rows = grouped.get(row.platform) ?? []
-    rows.push(row)
-    grouped.set(row.platform, rows)
-  }
-  return [...grouped].map(([id, platformRows]) => ({
+  const grouped = groupMonitorRows(currentData.value?.matrix.items ?? [])
+  return Array.from(grouped, ([id, platformRows]) => ({
     id,
     label: platformDisplayName(id),
-    rows: platformRows.map((row) => {
-      const hasTraffic = row.buckets.length > 0
-      const status = hasTraffic ? row.health.overall : 'unknown'
-      const statusLabel = status === 'unknown'
-        ? t(hasTraffic ? 'channelMonitorV2.cards.insufficientSamples' : 'channelMonitorV2.cards.noData')
-        : t('channelMonitorV2.overview.status.' + status)
-      const buckets = new Map(row.buckets.map((bucket) => [Date.parse(bucket.bucket_start), bucket]))
-      const slots = intervals.value.map(({ timestamp, label }) => {
-        const bucket = buckets.get(timestamp)
-        const lines = [label, ...intervalDetails(timestamp, bucket)]
-        return { start: timestamp, color: trendColors[bucket?.health.overall ?? 'unknown'], lines, label: lines.join('\n') }
+    rows: platformRows.map((entry) => {
+      const statusLabel = t(groupStatusKey(entry.status, entry.hasTraffic, 'overview'))
+      const buckets = indexGroupBuckets(entry.row.buckets)
+      const slots = intervals.value.map(({ start, label, gapKey }) => {
+        const bucket = buckets.get(start)
+        const lines = bucket ? [label, ...intervalDetails(bucket)] : [label, t(gapKey)]
+        return { start, color: trendColors[bucket?.health.overall ?? 'unknown'], lines, label: lines.join('\n') }
       })
-      return { row, status, statusLabel, hasTraffic, slots }
+      return { ...entry, statusLabel, slots }
     }),
   }))
 })
 
 const summary = computed(() => {
   const rows = platforms.value.flatMap((platform) => platform.rows)
-  const available = rows.filter((entry) => entry.status === 'healthy').length
+  const healthy = rows.filter((entry) => entry.status === 'healthy').length
   const snapshot = currentData.value?.snapshot
   const metrics = snapshot?.trend.length ? snapshot.metrics : undefined
   return [
-    { label: t('channelMonitorV2.overview.availableGroups'), value: available + ' / ' + rows.length },
-    { label: t('channelMonitorV2.overview.overallSuccess'), value: metrics ? formatMonitorSuccessRateFromError(metrics.error_rate) : '—' },
+    { label: t('channelMonitorV2.overview.healthyGroups', { range: range.value }), value: healthy + ' / ' + rows.length },
+    { label: t('channelMonitorV2.overview.overallSuccess'), value: metrics ? formatMetricSuccessRate(metrics) : '—' },
     { label: t('channelMonitorV2.overview.overallCache'), value: metrics ? formatMonitorPercent(metrics.cache_rate) : '—' },
     { label: t('channelMonitorV2.overview.averageTtft'), value: formatMonitorMs(metrics?.ttft.avg_ms) },
   ]
 })
 
-function intervalDetails(start: number, bucket?: MonitorMatrixBucket) {
-  if (!bucket) {
-    const startOfCoverage = Date.parse(coverage.value?.coverage_start ?? '')
-    const dataThrough = Date.parse(coverage.value?.data_through ?? '')
-    const end = start + (coverage.value?.bucket_seconds ?? 0) * 1000
-    return [t(end > startOfCoverage && start < dataThrough
-      ? 'channelMonitorV2.matrix.noTraffic'
-      : 'channelMonitorV2.cards.noCoverage')]
-  }
+function intervalDetails(bucket: MonitorMatrixBucket) {
   const { health, metrics } = bucket
   return [
     t('channelMonitorV2.matrix.scoreLine', { score: health.score == null ? '—' : Math.round(health.score) }),
-    t('channelMonitorV2.metrics.successRateValue', { value: formatMonitorSuccessRateFromError(metrics.error_rate) }),
-    t('channelMonitorV2.metrics.ttftValue', { value: latencyDetails(metrics.ttft) }),
+    t('channelMonitorV2.metrics.successRateValue', { value: formatMetricSuccessRate(metrics) }),
+    t('channelMonitorV2.metrics.ttftValue', { value: formatMetricLatency(metrics.ttft) }),
     t('channelMonitorV2.metrics.cacheRateValue', { value: formatMonitorPercent(metrics.cache_rate) }),
     t('channelMonitorV2.metrics.errorRateValue', { value: formatMonitorPercent(metrics.error_rate) }),
-    t('channelMonitorV2.metrics.durationValue', { value: latencyDetails(metrics.duration) }),
+    t('channelMonitorV2.metrics.durationValue', { value: formatMetricLatency(metrics.duration) }),
   ]
-}
-
-function latencyDetails(metric: LatencyMetric) {
-  return formatLatencyPrivacy(metric.p50_ms, metric.p90_ms, metric.avg_ms, metric.p95_ms)
 }
 
 function showTooltip(event: MouseEvent | FocusEvent, lines: string[]) {
@@ -357,7 +345,6 @@ function changeRange(event: Event) {
 }
 
 async function refresh() {
-  window.clearTimeout(refreshTimer)
   request?.abort()
   const controller = new AbortController()
   request = controller
@@ -379,24 +366,18 @@ async function refresh() {
       appStore.showError(extractApiErrorMessage(error, t('channelMonitorV2.loadFailed')))
     }
   } finally {
-    if (!controller.signal.aborted) {
-      loading.value = false
-      const configInterval = currentData.value?.snapshot.config?.refresh_interval_seconds || 300
-      const nextRefresh = coverage.value?.bootstrap?.active ? 10 : Math.max(60, configInterval)
-      refreshTimer = window.setTimeout(refresh, nextRefresh * 1000)
-    }
+    if (!controller.signal.aborted) loading.value = false
   }
 }
 
+useMonitorRefresh(refresh, loading, () => currentData.value?.snapshot)
 watch([range, () => authStore.isAdmin], () => void refresh())
 onMounted(() => {
-  void refresh()
   window.addEventListener('scroll', onScroll, { capture: true, passive: true })
   window.addEventListener('pointerdown', hideTooltip)
 })
 onBeforeUnmount(() => {
   request?.abort()
-  window.clearTimeout(refreshTimer)
   window.removeEventListener('scroll', onScroll, true)
   window.removeEventListener('pointerdown', hideTooltip)
 })
@@ -405,5 +386,78 @@ onBeforeUnmount(() => {
 <style scoped>
 .table tbody tr:last-child .monitor-group-name {
   border-bottom: 0;
+}
+
+.responsive-groups {
+  container: monitor-groups / inline-size;
+}
+
+@container monitor-groups (width < 58rem) {
+  .table,
+  .table tbody {
+    display: block;
+    min-width: 0;
+  }
+
+  .table colgroup {
+    display: none;
+  }
+
+  .table thead {
+    @apply sr-only;
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+    gap: 0.75rem 0.5rem;
+    padding: 1rem;
+  }
+
+  .table tbody tr + tr {
+    @apply border-t border-hairline dark:border-dark-700;
+  }
+
+  .table tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .table tbody td::before {
+    content: attr(data-label);
+    @apply mb-1 block text-xs text-gray-500 dark:text-dark-300;
+  }
+
+  .monitor-group-name {
+    grid-column: span 2;
+    align-self: center;
+    font-size: 1rem;
+  }
+
+  .monitor-rate {
+    text-align: right;
+  }
+
+  .monitor-status,
+  .monitor-trend {
+    grid-column: 1 / -1;
+  }
+
+  .monitor-status {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .monitor-status .badge {
+    white-space: normal;
+  }
+
+  .monitor-trend [role="img"] {
+    height: 1.5rem;
+  }
 }
 </style>

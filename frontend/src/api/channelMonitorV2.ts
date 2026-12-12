@@ -41,6 +41,8 @@ export interface MonitorMetric {
   rpm: number
   tpm: number
   error_rate: number
+  /** Fraction of requests that succeeded, including ignored errors in the denominator. */
+  success_rate?: number
   cache_rate: number
   cache_rate_numerator: number
   cache_rate_denominator: number

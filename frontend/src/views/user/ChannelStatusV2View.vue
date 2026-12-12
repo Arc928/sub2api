@@ -47,15 +47,21 @@
               </span>
             </div>
           </div>
-          <button
-            class="btn btn-secondary btn-icon flex !h-9 !w-9 items-center justify-center !rounded-xl border border-gray-200/80 bg-white/80 text-gray-500 shadow-sm transition-colors hover:bg-white hover:text-gray-900 dark:border-dark-600 dark:bg-dark-900/80 dark:text-dark-300 dark:hover:bg-dark-700 dark:hover:text-white"
-            type="button"
-            :title="t('common.refresh')"
-            :disabled="loading"
-            @click="reload(false)"
-          >
-            <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
-          </button>
+          <div class="flex items-center gap-2">
+            <RouterLink class="btn btn-secondary btn-sm" :to="{ path: route.path, query: { range: filter.range } }">
+              <Icon name="arrowLeft" size="sm" aria-hidden="true" />
+              {{ t('channelMonitorV2.overview.back') }}
+            </RouterLink>
+            <button
+              class="btn btn-secondary btn-icon flex !h-9 !w-9 items-center justify-center !rounded-xl border border-gray-200/80 bg-white/80 text-gray-500 shadow-sm transition-colors hover:bg-white hover:text-gray-900 dark:border-dark-600 dark:bg-dark-900/80 dark:text-dark-300 dark:hover:bg-dark-700 dark:hover:text-white"
+              type="button"
+              :title="t('common.refresh')"
+              :disabled="loading"
+              @click="reload(false)"
+            >
+              <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
+            </button>
+          </div>
         </header>
 
         <!-- First-upgrade silent backfill: show until 30d product window is covered -->
@@ -220,7 +226,7 @@
       >
         <MetricCell
           :label="t('channelMonitorV2.metrics.successRate')"
-          :value="formatPercent(1 - snapshot.metrics.error_rate)"
+          :value="formatMetricSuccessRate(snapshot.metrics)"
           :detail="t('channelMonitorV2.metrics.errorRateValue', { value: formatPercent(snapshot.metrics.error_rate) })"
           :state="snapshot.health.error_rate"
         />
@@ -385,7 +391,7 @@
                     </div>
                   </td>
                   <td class="tabular-nums">
-                    <span class="block font-medium text-gray-900 dark:text-white">{{ formatPercent(1 - row.metrics.error_rate) }}</span>
+                    <span class="block font-medium text-gray-900 dark:text-white">{{ formatMetricSuccessRate(row.metrics) }}</span>
                     <small class="text-xs text-gray-400">{{ t('channelMonitorV2.metrics.errorRateValue', { value: formatPercent(row.metrics.error_rate) }) }}</small>
                   </td>
                   <td class="tabular-nums">
@@ -486,7 +492,7 @@
                     </strong>
                   </td>
                   <td>
-                    <span class="block">{{ formatPercent(1 - row.metrics.error_rate) }}</span>
+                    <span class="block">{{ formatMetricSuccessRate(row.metrics) }}</span>
                     <small class="text-xs text-gray-400">{{ t('channelMonitorV2.metrics.errorRateValue', { value: formatPercent(row.metrics.error_rate) }) }}</small>
                   </td>
                   <td>
@@ -526,7 +532,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -563,7 +569,8 @@ import type {
 } from '@/api/channelMonitorV2'
 import {
   formatLatencyKpiSecondary,
-  formatLatencyPrivacy,
+  formatMetricLatency as latencyDetail,
+  formatMetricSuccessRate,
   formatMonitorMs,
   formatMonitorPercent,
   formatMonitorThroughput,
@@ -573,6 +580,7 @@ import {
   monitorErrorCategoryLabel,
   ttftDisplayState,
 } from '@/features/channel-monitor-v2/monitorFormat'
+import { useMonitorRefresh } from '@/features/channel-monitor-v2/useMonitorRefresh'
 
 type Tab = 'models' | 'errors' | 'users'
 type HealthMode = 'overall' | 'success' | 'ttft' | 'cache'
@@ -649,7 +657,6 @@ const expandedErrors = ref(new Set<string>())
 let controller: AbortController | null = null
 let dimensionsController: AbortController | null = null
 let sequence = 0
-let autoRefreshTimer: number | null = null
 
 const hasDimensionFilter = computed(
   () => filter.value.platforms.length + filter.value.groupIds.length + filter.value.models.length > 0
@@ -815,7 +822,6 @@ async function loadMetrics(signal?: AbortSignal, id = sequence) {
   if (id !== sequence) return
   snapshot.value = nextSnapshot
   matrix.value = nextMatrix
-  scheduleAutoRefresh()
   await loadTab(signal, id)
 }
 
@@ -899,21 +905,6 @@ function clearDimensions() {
     models: [],
   }
 }
-function scheduleAutoRefresh() {
-  if (autoRefreshTimer) {
-    window.clearInterval(autoRefreshTimer)
-    autoRefreshTimer = null
-  }
-  // Poll faster while first-upgrade bootstrap is filling 90m→30d so the progress bar moves.
-  const seconds = bootstrapActive.value
-    ? 10
-    : snapshot.value?.config?.refresh_interval_seconds || 300
-  autoRefreshTimer = window.setInterval(() => {
-    if (!loading.value && !refreshing.value) {
-      void reload(true)
-    }
-  }, Math.max(bootstrapActive.value ? 10 : 60, seconds) * 1000)
-}
 function drillModel(row: MonitorModelRow) {
   filter.value.platforms = [row.platform]
   filter.value.models = [row.model]
@@ -940,14 +931,6 @@ function formatMs(value: number | null) {
 }
 function ttftCellState(state: HealthState | undefined, metric: { p50_ms: number | null; sample_count?: number }) {
   return ttftDisplayState(state, metric)
-}
-function latencyDetail(metric: {
-  p50_ms: number | null
-  p90_ms?: number | null
-  p95_ms: number | null
-  avg_ms?: number | null
-}) {
-  return formatLatencyPrivacy(metric.p50_ms, metric.p90_ms, metric.avg_ms, metric.p95_ms)
 }
 /** KPI secondary: AVG · P90 under the P50 primary value. */
 function latencyKpiSecondary(metric: {
@@ -1021,11 +1004,10 @@ watch(showUserRanking, (allowed) => {
     activeTab.value = 'models'
   }
 })
-onMounted(() => void reload(false))
+useMonitorRefresh(() => reload(Boolean(snapshot.value)), refreshing, () => snapshot.value)
 onBeforeUnmount(() => {
   controller?.abort()
   dimensionsController?.abort()
-  if (autoRefreshTimer) window.clearInterval(autoRefreshTimer)
 })
 </script>
 

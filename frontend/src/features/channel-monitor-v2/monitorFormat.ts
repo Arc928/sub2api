@@ -6,7 +6,7 @@
  * request/error/token counts in user-facing surfaces.
  */
 
-import type { HealthScoreBand, HealthState, MonitorCoverage, MonitorHealth } from '@/api/channelMonitorV2'
+import type { HealthScoreBand, HealthState, LatencyMetric, MonitorCoverage, MonitorHealth, MonitorMetric } from '@/api/channelMonitorV2'
 import { formatCompactNumber } from '@/utils/format'
 
 export function monitorIntlLocale(): string {
@@ -73,8 +73,13 @@ export function formatMonitorSuccessRate(successRequests: number, requestCount: 
   return formatMonitorPercent(successRequests / requestCount)
 }
 
-export function formatMonitorSuccessRateFromError(errorRate: number): string {
-  return formatMonitorPercent(1 - (errorRate || 0))
+export function formatMetricSuccessRate(metrics: Pick<MonitorMetric, 'success_rate' | 'error_rate'>): string {
+  // Ignored errors only affect health scoring. Older servers omit success_rate.
+  return formatMonitorPercent(metrics.success_rate ?? (1 - metrics.error_rate))
+}
+
+export function formatMetricLatency(metric: LatencyMetric): string {
+  return formatLatencyPrivacy(metric.p50_ms, metric.p90_ms, metric.avg_ms, metric.p95_ms)
 }
 
 export function monitorBucketStarts(coverage: MonitorCoverage): string[] {

@@ -29,7 +29,8 @@ const metrics: MonitorMetric = {
   token_count: 0,
   rpm: 0,
   tpm: 0,
-  error_rate: 0.06,
+  success_rate: 0.94,
+  error_rate: 0.04,
   cache_rate: 0.88,
   cache_rate_numerator: 0,
   cache_rate_denominator: 0,
@@ -88,7 +89,59 @@ describe('V2 channel monitor card view', () => {
     }))
   })
 
-  afterEach(() => wrapper?.unmount())
+  afterEach(() => {
+    wrapper?.unmount()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  it('opens a group link and returns to the overview with just the selected range', async () => {
+    const { wrapper, router } = await openMonitor('?range=7d&platform=openai&group=1&trend_view=pulse&group_by=platform_model')
+    expect(api.getMatrix).toHaveBeenCalledWith(
+      { range: '7d', platforms: ['openai'], groupIds: [1], models: [] }, 'platform_model', false, expect.anything(),
+    )
+    const back = wrapper.get('header a')
+    expect(back.text()).toContain('Back to overview')
+    await back.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ range: '7d' })
+  })
+
+  it('defers loading hidden details and resumes fast polling during historical backfill', async () => {
+    vi.useFakeTimers()
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    vi.mocked(api.getSnapshot).mockResolvedValueOnce({
+      config: {} as Awaited<ReturnType<typeof api.getSnapshot>>['config'],
+      coverage: { ...coverage, bootstrap: { active: true, progress_percent: 20 } },
+      metrics, health, trend: [],
+    })
+    await openMonitor('?trend_view=cards')
+    expect(api.getSnapshot).not.toHaveBeenCalled()
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(api.getSnapshot).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(api.getSnapshot).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(api.getSnapshot).toHaveBeenCalledTimes(2)
+    hidden.mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(api.getSnapshot).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows actual success alongside the scored error rate for the snapshot and model rows', async () => {
+    vi.mocked(api.getModels).mockResolvedValueOnce({
+      coverage,
+      items: [{ platform: 'openai', model: 'gpt-5', metrics: { ...metrics, success_rate: 0 }, health }],
+    })
+    const { wrapper } = await openMonitor('?trend_view=pulse')
+    const summary = wrapper.get('section[aria-label="Selected range summary"]').text()
+    expect(summary).toContain('94.0%')
+    expect(summary).toContain('Error rate 4.0%')
+    expect(wrapper.get('tbody tr').text()).toContain('0.00%')
+  })
 
   it('opens cards by default and shows traffic even when public request counts are redacted', async () => {
     const { wrapper } = await openMonitor()

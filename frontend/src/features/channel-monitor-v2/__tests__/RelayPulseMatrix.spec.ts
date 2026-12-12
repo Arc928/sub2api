@@ -90,12 +90,18 @@ describe('RelayPulseMatrix', () => {
           group_id: 7,
           group_name: '默认组',
           model: 'gpt-5',
-          metrics: metrics(10),
+          metrics: { ...metrics(10), error_rate: 0, success_rate: 0.9 },
           health,
           buckets: [
             { bucket_start: '2026-08-01T00:00:00Z', metrics: metrics(10), health },
-            { bucket_start: '2026-08-01T00:01:00Z', metrics: metrics(0), health },
+            { bucket_start: '2026-08-01T00:01:00Z', metrics: { ...metrics(0), success_rate: 0 }, health },
           ],
+        }, {
+          platform: 'openai',
+          model: 'idle',
+          metrics: { ...metrics(0), success_rate: 0, rpm: 0, tpm: 0 },
+          health,
+          buckets: [],
         }],
         coverage: {
           requested_start: '2026-08-01T00:00:00Z',
@@ -111,8 +117,12 @@ describe('RelayPulseMatrix', () => {
       },
     })
 
-    const cells = wrapper.findAll('.pulse-cell')
+    const rows = wrapper.findAll('.matrix-row:not(.matrix-header)')
+    const cells = rows[0].findAll('.pulse-cell')
     expect(cells).toHaveLength(3)
+    expect(rows[0].get('.summary-value').text()).toBe('90.0%')
+    expect(rows[1].get('.summary-value').text()).toBe('-')
+    expect(cells[1].attributes('aria-label')).toContain('成功率 0.00%')
     // Hover tooltip content (privacy-safe: no absolute request/error counts)
     const tip = cells[0].text()
     expect(tip).toContain('成功率')
