@@ -4,7 +4,7 @@ import { useAuthStore } from '@/stores/auth'
 
 declare module 'vue-router' {
   interface RouteMeta {
-    uiTheme?: 'claude-console'
+    uiTheme?: 'claude-console' | 'default'
   }
 }
 
@@ -12,8 +12,22 @@ export function isConsoleRoute(
   route: Pick<RouteLocationNormalizedLoaded, 'meta' | 'name' | 'query'>,
   isAuthenticated: boolean,
 ): boolean {
-  return route.meta.uiTheme === 'claude-console'
-    || (route.name === 'ModelPlaza' && route.query.embedded === '1' && isAuthenticated)
+  if (route.meta.uiTheme != null) return route.meta.uiTheme === 'claude-console'
+  switch (route.name) {
+    case 'ModelPlaza':
+      return route.query.embedded === '1' && isAuthenticated
+    case 'MCP':
+    case 'MCPOAuthAuthorize':
+      return false
+    case 'PaymentResult':
+    case 'StripePayment':
+    case 'AirwallexPayment':
+    case 'StripePopup':
+      return true
+    default:
+      // Only explicitly protected pages inherit the console theme.
+      return route.meta.requiresAuth === true
+  }
 }
 
 /** Apply the route's theme above both app content and body-level Teleports. */
