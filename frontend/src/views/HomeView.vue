@@ -148,7 +148,7 @@
               class="flex items-center gap-3 rounded-xl border border-white/60 bg-white/70 px-3 py-2.5 transition-colors hover:bg-white dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10"
             >
               <span
-                class="h-2 w-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]"
+                class="h-2 w-2 shrink-0 rounded-full bg-slate-400"
                 aria-hidden="true"
               ></span>
               <div class="min-w-0 flex-1">
@@ -173,11 +173,9 @@
                   <span
                     v-if="speedResults[ep.endpoint]"
                     class="shrink-0 font-mono text-[11px]"
-                    :class="speedResults[ep.endpoint].status === 'success'
-                      ? 'text-emerald-700 dark:text-emerald-300'
-                      : speedResults[ep.endpoint].status === 'testing'
-                        ? 'text-slate-500 dark:text-slate-300'
-                        : 'text-red-600 dark:text-red-300'"
+                    :class="['testing', 'timed'].includes(speedResults[ep.endpoint].status)
+                      ? 'text-slate-600 dark:text-slate-300'
+                      : 'text-red-600 dark:text-red-300'"
                     role="status"
                     aria-live="polite"
                   >
@@ -271,30 +269,33 @@ const showModelPlazaEntry = computed(
 const isAdmin = computed(() => authStore.isAdmin)
 const dashboardPath = computed(() => isAdmin.value ? '/admin/dashboard' : '/dashboard')
 
-// Endpoint list for sky-glass hero card
-type EndpointEntry = { name: string; endpoint: string; description: string }
-const endpointCards = computed<EndpointEntry[]>(() => {
-  const settings = appStore.cachedPublicSettings as
-    | (Record<string, unknown> & { custom_endpoints?: EndpointEntry[]; api_base_url?: string })
-    | null
-  const raw = settings?.custom_endpoints ?? []
-  const list = Array.isArray(raw) ? raw.filter((ep): ep is EndpointEntry => !!ep && !!ep.endpoint) : []
-  if (list.length > 0) {
-    return list.map((ep) => ({
-      name: ep.name,
-      endpoint: sanitizeUrl(ep.endpoint, { allowRelative: true }),
-      description: ep.description,
-    }))
+function publicEndpoint(value: unknown): URL | null {
+  if (typeof value !== 'string' || value.includes('\\')) return null
+  const safe = sanitizeUrl(value, { allowRelative: true })
+  if (!safe) return null
+  const url = new URL(safe, window.location.origin)
+  return url.username || url.password ? null : url
+}
+
+const endpointCards = computed(() => {
+  const settings = appStore.cachedPublicSettings
+  const custom = settings?.custom_endpoints
+  if (Array.isArray(custom)) {
+    const endpoints = custom.flatMap((ep) => {
+      const url = publicEndpoint(ep?.endpoint)
+      return url ? [{ ...ep, endpoint: url.href }] : []
+    })
+    if (endpoints.length) return endpoints
   }
-  // Fallback: derive a single default endpoint from current origin
-  const origin = typeof window !== 'undefined' ? window.location.origin : ''
-  const fallback = origin
-    ? `${origin.replace(/\/$/, '')}/v1`
-    : (settings?.api_base_url || '/v1')
+
+  // Custom endpoints are complete URLs. Only the default API base needs /v1.
+  const fallback = publicEndpoint(settings?.api_base_url) ?? new URL(window.location.origin)
+  const path = fallback.pathname.replace(/\/+$/, '')
+  fallback.pathname = path.endsWith('/v1') ? path : `${path}/v1`
   return [
     {
       name: t('home.endpointCard.fallbackName'),
-      endpoint: sanitizeUrl(fallback, { allowRelative: true }),
+      endpoint: fallback.href,
       description: t('home.endpointCard.fallbackDesc'),
     },
   ]
@@ -303,13 +304,17 @@ const endpointCards = computed<EndpointEntry[]>(() => {
 // Copy-to-clipboard for endpoint rows
 const { copyToClipboard } = useClipboard()
 const copiedId = ref<string | null>(null)
-type SpeedTestResult = { status: 'testing' | 'success' | 'error' | 'timeout'; latencyMs?: number }
+type SpeedTestResult =
+  | { status: 'testing' | 'error' | 'timeout' }
+  | { status: 'timed'; latencyMs: number }
+  | { status: 'httpError'; latencyMs: number; code: number }
 const speedResults = reactive<Record<string, SpeedTestResult>>({})
 
 function speedResultText(endpoint: string): string {
   const result = speedResults[endpoint]
   if (!result) return ''
-  if (result.status === 'success') return `${result.latencyMs} ms`
+  if (result.status === 'timed') return `${result.latencyMs} ms`
+  if (result.status === 'httpError') return `HTTP ${result.code} · ${result.latencyMs} ms`
   return t(`home.endpointCard.${result.status}`)
 }
 
@@ -322,21 +327,18 @@ async function testEndpointSpeed(endpoint: string) {
   const startedAt = performance.now()
 
   try {
-    if (!endpoint.trim()) throw new Error('Invalid endpoint')
-    const url = new URL(endpoint, window.location.origin)
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Invalid endpoint')
-
-    await fetch(url.href, {
+    const response = await fetch(endpoint, {
       method: 'GET',
       mode: 'no-cors',
       cache: 'no-store',
       credentials: 'omit',
       signal: controller.signal
     })
-    speedResults[endpoint] = {
-      status: 'success',
-      latencyMs: Math.max(1, Math.round(performance.now() - startedAt))
-    }
+    // Cross-origin no-cors responses expose timing only, never HTTP health.
+    const latencyMs = Math.max(1, Math.round(performance.now() - startedAt))
+    speedResults[endpoint] = response.type === 'opaque' || response.ok
+      ? { status: 'timed', latencyMs }
+      : { status: 'httpError', code: response.status, latencyMs }
   } catch {
     speedResults[endpoint] = { status: controller.signal.aborted ? 'timeout' : 'error' }
   } finally {

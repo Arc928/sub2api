@@ -178,12 +178,39 @@ describe('HomeView', () => {
     expect(modelPlazaDestination(wrapper)).toBeUndefined()
   })
 
-  it('measures the selected endpoint and shows its latency', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({})
+  it.each([
+    ['https://api.example.test', 'https://api.example.test/v1'],
+    [' https://api.example.test/proxy/ ', 'https://api.example.test/proxy/v1'],
+    ['https://api.example.test/proxy/v1/', 'https://api.example.test/proxy/v1'],
+    ['/gateway/v1', `${window.location.origin}/gateway/v1`],
+    ['', `${window.location.origin}/v1`],
+    ['javascript:alert(1)', `${window.location.origin}/v1`],
+  ])('uses the configured API base or the current origin for %s', (apiBaseUrl, expected) => {
+    const wrapper = mountHome({ api_base_url: apiBaseUrl })
+    expect(wrapper.get('[data-home-endpoint] li span[title]').attributes('title')).toBe(expected)
+  })
+
+  it('falls back to the configured base when all custom endpoints are invalid', () => {
+    const wrapper = mountHome({
+      api_base_url: 'https://api.example.test',
+      custom_endpoints: [
+        { name: 'Blank', endpoint: '   ' },
+        { name: 'Unsafe', endpoint: 'javascript:alert(1)' },
+        { name: 'Private', endpoint: 'https://user:password@api.example.test' },
+      ],
+    })
+    expect(wrapper.findAll('[data-home-endpoint] li')).toHaveLength(1)
+    expect(wrapper.get('[data-home-endpoint] li').text()).toContain('https://api.example.test/v1')
+  })
+
+  it('measures only the selected custom endpoint and shows timing for opaque responses', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ type: 'opaque', ok: false, status: 0 })
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = mountHome({
+      api_base_url: 'https://default.example.test',
       custom_endpoints: [
-        { name: 'Primary', endpoint: 'https://api.example.test/v1', description: '' },
+        { name: 'Primary', endpoint: 'https://api.example.test/custom', description: '' },
+        { name: 'Invalid', endpoint: 'data:text/plain,invalid', description: '' },
         { name: 'Backup', endpoint: 'https://backup.example.test/v1', description: '' },
       ],
     })
@@ -191,8 +218,9 @@ describe('HomeView', () => {
     await wrapper.get('button[aria-label="home.endpointCard.speedTest: Primary"]').trigger('click')
     await flushPromises()
 
+    expect(wrapper.findAll('[data-home-endpoint] li')).toHaveLength(2)
     expect(fetchMock).toHaveBeenCalledOnce()
-    expect(fetchMock).toHaveBeenCalledWith('https://api.example.test/v1', expect.objectContaining({
+    expect(fetchMock).toHaveBeenCalledWith('https://api.example.test/custom', expect.objectContaining({
       method: 'GET',
       mode: 'no-cors',
       cache: 'no-store',
@@ -200,6 +228,15 @@ describe('HomeView', () => {
     }))
     expect(wrapper.findAll('[role="status"]')[0].text()).toMatch(/^\d+ ms$/)
     expect(wrapper.findAll('[role="status"]')).toHaveLength(1)
+  })
+
+  it.each([404, 500])('includes readable HTTP %i errors alongside latency', async (status) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ type: 'basic', ok: false, status }))
+    const wrapper = mountHome()
+    await wrapper.get('button[title="home.endpointCard.speedTest"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="status"]').text()).toContain(`HTTP ${status} · `)
   })
 
   it('reports failed probes and prevents duplicate requests while testing', async () => {

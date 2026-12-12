@@ -26,7 +26,7 @@ export default {
       label: 'API 接入地址',
       copy: '复制',
       copied: '已复制',
-      speedTest: '测速',
+      speedTest: '测试网络延迟',
       testing: '测速中…',
       error: '连接失败',
       timeout: '已超时',

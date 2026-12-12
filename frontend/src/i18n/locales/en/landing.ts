@@ -26,7 +26,7 @@ export default {
       label: 'API Endpoint',
       copy: 'Copy',
       copied: 'Copied',
-      speedTest: 'Test latency',
+      speedTest: 'Test network latency',
       testing: 'Testing…',
       error: 'Failed',
       timeout: 'Timed out',
