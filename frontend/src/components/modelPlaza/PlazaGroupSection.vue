@@ -101,7 +101,7 @@ const hasCustomRate = computed(
 
 /** 高峰窗口描述(含倍率与服务器时区标注);分组未启用高峰为空串。 */
 const peakWindow = computed(() => {
-  if (!hasPeakRate(props.group)) return ''
+  if (props.group.subscription_type !== 'subscription' || !hasPeakRate(props.group)) return ''
   return formatPeakRateWindow(
     props.group,
     serverTimezoneLabel(appStore.cachedPublicSettings?.server_utc_offset)
@@ -110,10 +110,7 @@ const peakWindow = computed(() => {
 
 const peakNote = computed(() => {
   if (!peakWindow.value) return ''
-  return t('modelPlaza.detail.peakNote', {
-    window: peakWindow.value,
-    multiplier: props.group.peak_rate_multiplier
-  })
+  return t('modelPlaza.detail.peakNote', { window: peakWindow.value })
 })
 
 /**

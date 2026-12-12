@@ -151,12 +151,12 @@ describe('PlazaModelPricingTable compact cards', () => {
   })
 
   it('shows configured reasoning multipliers in level order', () => {
-    const model = tokenModel()
-    model.pricing!.reasoning_effort_multipliers = { max: 3, none: 0.5, high: 1.5 }
+    const model = tokenModel({ name: 'gpt-6.3-astra' })
+    model.pricing!.reasoning_effort_multipliers = { persistent: 5, ultra: 4, max: 3, none: 0.5, high: 1.5 }
     const card = mountTable([model]).get('[data-testid="model-price-card"]')
     const badges = card.findAll('[data-reasoning-effort]')
 
-    expect(badges.map(badge => badge.attributes('data-reasoning-effort'))).toEqual(['none', 'high', 'max'])
+    expect(badges.map(badge => badge.attributes('data-reasoning-effort'))).toEqual(['none', 'high', 'max', 'ultra', 'persistent'])
     expect(badges.every(badge => badge.attributes('title') === 'modelPlaza.table.reasoningMultiplierHint')).toBe(true)
     expect(card.text()).toContain('modelPlaza.table.reasoningMultiplierBadge')
   })
@@ -173,7 +173,7 @@ describe('PlazaModelPricingTable compact cards', () => {
     expect(badges.map(badge => badge.attributes('data-reasoning-effort'))).toEqual(['low'])
   })
 
-  it('does not expand long-context tiers or time-pricing periods into extra rows', () => {
+  it('keeps tier and schedule details collapsed and previews paid prices for the selected period', async () => {
     const model = tokenModel({
       pricing: {
         ...tokenModel().pricing!,
@@ -184,21 +184,86 @@ describe('PlazaModelPricingTable compact cards', () => {
           input_price: 10e-6,
           output_price: 45e-6,
           cache_write_price: 12.5e-6,
+          cache_write_12h_price: 25e-6,
           cache_read_price: 1e-6,
           per_request_price: null
         }]
       },
       time_pricing: {
         timezone: 'Asia/Shanghai',
-        periods: [{ start_time: '00:30', end_time: '08:30', multiplier: 0.5 }]
+        weekdays_only: true,
+        periods: [{ start_time: '00:30:00', end_time: '08:30:15', multiplier: 0.5 }]
       }
     })
-    const wrapper = mountTable([model], 0.09)
+    const wrapper = mountTable([model], 0.09, 0.2, {
+      peakWindow: '06:00-10:00 ×1.5 (UTC+08:00)',
+      peakRateMultiplier: 1.5
+    })
 
     expect(wrapper.findAll('[data-testid="model-price-card"]')).toHaveLength(1)
     expect(wrapper.findAll('.price-row')).toHaveLength(3)
     expect(wrapper.text()).not.toContain('>272K')
     expect(wrapper.text()).not.toContain('00:30')
+    const button = wrapper.get('button[aria-expanded="false"]')
+    expect(button.text()).toContain('modelPlaza.table.tiers')
+    expect(button.text()).toContain('modelPlaza.table.periods')
+    await button.trigger('click')
+    expect(button.attributes('aria-expanded')).toBe('true')
+    const panel = wrapper.get(`[id="${button.attributes('aria-controls')}"]`)
+    expect(panel.text()).toContain('>272K')
+    expect(panel.text()).toContain('modelPlaza.table.tierHint')
+    expect(panel.text()).toContain('Asia/Shanghai')
+    expect(panel.text()).toContain('modelPlaza.table.timePricingWeekdays')
+    expect(panel.text()).toContain('00:30–08:30:15')
+    expect(panel.text()).toContain('UTC+08:00')
+    expect(panel.text()).toContain('modelPlaza.table.peakOverlap')
+    expect(panel.text()).toContain('modelPlaza.table.cacheWrite30m')
+    expect(panel.text()).toContain('availableChannels.pricing.cacheWrite12hPrice')
+    expect(panel.text()).not.toContain('availableChannels.pricing.cacheWrite1hPrice')
+    const prices = () => panel.findAll('dd').map(row => row.text())
+    expect(prices()).toEqual(['$2.00', '$9.00', '$0.20', '$2.50', '$5.00'])
+    await panel.get('select').setValue('0')
+    expect(prices()).toEqual(['$1.00', '$4.50', '$0.10', '$1.25', '$2.50'])
+    await panel.get('input[type="checkbox"]').setValue(true)
+    expect(prices()).toEqual(['$1.50', '$6.75', '$0.15', '$1.875', '$3.75'])
+    expect(wrapper.findAll('.price-row')).toHaveLength(3)
+    await button.trigger('click')
+    expect(wrapper.find('select').exists()).toBe(false)
+  })
+
+  it('resolves relative tiers, respects free prices and shows the legacy marginal basis', async () => {
+    const model = tokenModel({ platform: 'anthropic', long_context_basis: 'marginal' })
+    model.pricing!.intervals = [{
+      min_tokens: 0, max_tokens: 1000, input_price: null, input_multiplier: 2,
+      output_price: null, cache_read_price: 0, cache_write_price: null, cache_write_multiplier: 2,
+      per_request_price: null
+    }]
+    const wrapper = mountTable([model], 0.5)
+    await wrapper.get('button[aria-expanded]').trigger('click')
+    expect(wrapper.text()).toContain('modelPlaza.table.tierHintMarginal')
+    expect(wrapper.text()).toContain('≤1000')
+    expect(wrapper.text()).toContain('availableChannels.pricing.cacheWrite5mPrice')
+    expect(wrapper.text()).toContain('availableChannels.pricing.cacheWrite1hPrice')
+    expect(wrapper.findAll('dd').map(row => row.text())).toEqual(['$5.00', '$15.00', '$0.00', '$6.25', '$12.50'])
+  })
+
+  it('shows only extra cache prices when there is no schedule or tier', async () => {
+    const wrapper = mountTable([tokenModel()], 1, 0)
+    await wrapper.get('button[aria-expanded]').trigger('click')
+    expect(wrapper.findAll('dd').map(row => row.text())).toEqual(['$0.00'])
+  })
+
+  it('hides details for simple pricing and preserves a zero peak multiplier', async () => {
+    const model = tokenModel()
+    model.pricing!.cache_write_price = null
+    model.pricing!.cache_write_1h_price = null
+    const wrapper = mountTable([model, tokenModel({ name: 'no-pricing', pricing: null })])
+    expect(wrapper.find('button[aria-expanded]').exists()).toBe(false)
+    await wrapper.setProps({ peakWindow: '14:00-18:00 ×0', peakRateMultiplier: 0 })
+    expect(wrapper.findAll('button[aria-expanded]')).toHaveLength(1)
+    await wrapper.get('button[aria-expanded]').trigger('click')
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    expect(wrapper.findAll('dd').map(row => row.text())).toEqual(['$0.00', '$0.00', '$0.00'])
   })
 
   it('keeps token models first and preserves output-price sorting', () => {

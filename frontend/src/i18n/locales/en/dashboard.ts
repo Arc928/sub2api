@@ -697,12 +697,21 @@ export default {
       noModels: 'No models configured for this group',
       noPricing: 'Pricing not configured',
       modelCount: '{count} models · current catalog pricing',
-      peakNote: 'Peak hours {window}: billing rate ×{multiplier}',
-      longContextDisabledNote: 'Long-context tier pricing is disabled for this group: requests above the threshold are billed at the base tier; official tiers are for reference only'
+      peakNote: 'Peak token pricing · {window}',
+      longContextDisabledNote: 'This group uses the base rate for all context lengths.'
     },
     table: {
       model: 'Model',
       copyModelId: 'Copy model ID {model}',
+      details: 'Details',
+      tiers: 'Tiers',
+      periods: 'Time rates',
+      peak: 'Peak',
+      previewPeriod: 'Preview a time period',
+      standardPeriod: 'Standard hours',
+      previewPeak: 'Preview peak pricing',
+      peakOverlap: 'The combined rate is an estimate. Both multipliers apply only when the periods overlap.',
+      cacheWrite30m: 'Cache write (30m)',
       input: 'Input',
       output: 'Output',
       cache: 'Cache',

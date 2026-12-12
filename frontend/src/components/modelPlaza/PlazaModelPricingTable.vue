@@ -100,6 +100,14 @@
           </p>
         </section>
       </div>
+      <PlazaTokenPricingDetails
+        v-if="m.pricing && billingMode(m) === BILLING_MODE_TOKEN"
+        :model="m"
+        :pricing="m.pricing"
+        :rate="effectiveRate"
+        :peak-window="peakWindow"
+        :peak-rate-multiplier="peakRateMultiplier"
+      />
     </article>
   </div>
 </template>
@@ -108,6 +116,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
+import PlazaTokenPricingDetails from './PlazaTokenPricingDetails.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { formatScaled } from '@/utils/pricing'
 import { platformAccentColor, platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
@@ -266,6 +275,7 @@ function perUnitSuffix(model: PlazaModel): string {
 <style scoped>
 .model-card-grid {
   display: grid;
+  align-items: start;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: 1rem;
   width: 100%;

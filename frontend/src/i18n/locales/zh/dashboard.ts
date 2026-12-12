@@ -702,12 +702,21 @@ export default {
       noModels: '该分组暂未配置模型',
       noPricing: '未配置定价',
       modelCount: '共 {count} 个模型 · 当前目录价格',
-      peakNote: '高峰时段 {window} 计费倍率 ×{multiplier}',
-      longContextDisabledNote: '该分组未启用长上下文阶梯计费，超阈值请求仍按基础档计费，官方阶梯仅供参考'
+      peakNote: '高峰时段 Token 计费 · {window}',
+      longContextDisabledNote: '该分组未启用长上下文阶梯计费，超阈值请求仍按基础档计费。'
     },
     table: {
       model: '模型',
       copyModelId: '复制模型 ID {model}',
+      details: '计费详情',
+      tiers: '阶梯价',
+      periods: '分时价',
+      peak: '高峰价',
+      previewPeriod: '选择时段试算',
+      standardPeriod: '标准时段',
+      previewPeak: '试算高峰价',
+      peakOverlap: '叠加价格仅供试算。实际计费时，两个时段重叠才会同时应用两种倍率。',
+      cacheWrite30m: '缓存写入（30m）',
       input: '输入',
       output: '输出',
       cache: '缓存',

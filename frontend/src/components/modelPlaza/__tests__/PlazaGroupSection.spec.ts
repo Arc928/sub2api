@@ -146,4 +146,13 @@ describe('PlazaGroupSection 高峰配置传递', () => {
     const wrapper = mountSection(group())
     expect(wrapper.findComponent(PlazaModelPricingTable).props('peakWindow')).toBe('')
   })
+
+  it('标准分组忽略残留的订阅高峰设置', () => {
+    const wrapper = mountSection(group({
+      subscription_type: 'standard', peak_rate_enabled: true,
+      peak_start: '14:00', peak_end: '18:00', peak_rate_multiplier: 1.5
+    }))
+    expect(wrapper.findComponent(PlazaModelPricingTable).props('peakWindow')).toBe('')
+    expect(wrapper.text()).not.toContain('modelPlaza.detail.peakNote')
+  })
 })
