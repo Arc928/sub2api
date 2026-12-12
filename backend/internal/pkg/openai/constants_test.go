@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -62,4 +63,46 @@ func TestGPT61SolIdentityAndEffort(t *testing.T) {
 		require.NoError(t, ValidateGPT61SolReasoningEffort("gpt-6-sol", effort))
 	}
 	require.Contains(t, CodexBaseInstructionsForModel("gpt-6.1-sol"), "based on GPT-6")
+}
+
+func TestVersionedGPT6Capabilities(t *testing.T) {
+	for _, tc := range []struct {
+		id                          string
+		metadata                    []byte
+		requiresReasoning, extended bool
+	}{
+		{"gpt-6.1-sol", CodexGPT61SolMetadata, true, false},
+		{"gpt-6.1-terra", CodexGPT61TerraMetadata, false, false},
+		{"gpt-6.2-sol", CodexGPT62SolMetadata, true, false},
+		{"gpt-6.2-astra", CodexGPT62AstraMetadata, true, false},
+		{"gpt-6.3-astra", CodexGPT63AstraMetadata, true, true},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			alias := "provider/" + strings.ToUpper(strings.ReplaceAll(tc.id, "-", "_"))
+			for _, suffix := range []string{"", "-none", "-minimal", "-low", "-medium", "-high", "-xhigh", "-max", "-openai-compact"} {
+				model := alias + suffix
+				require.Equal(t, tc.id, VersionedGPT6ModelID(model))
+				require.Equal(t, tc.metadata, VersionedGPT6CodexMetadata(model))
+				require.True(t, RequiresResponsesForToolCalls(model))
+				require.True(t, HonorsExplicitCacheWritePrice(model))
+				require.Equal(t, tc.requiresReasoning, RequiresGPT6Reasoning(model))
+				require.Equal(t, tc.requiresReasoning, ValidateGPT61ReasoningEffort(model, " NONE ") != nil)
+				require.Error(t, ValidateGPT61ReasoningEffort(model, "minimal"))
+				require.NoError(t, ValidateGPT61ReasoningEffort(model, "max"))
+			}
+			for _, suffix := range []string{"-ultra", "-persistent"} {
+				require.Equal(t, tc.extended, VersionedGPT6ModelID(alias+suffix) != "")
+			}
+			for _, suffix := range []string{"-", "-preview", "-low-max", "itude"} {
+				require.Empty(t, VersionedGPT6ModelID(alias+suffix))
+			}
+		})
+	}
+	for _, model := range []string{"gpt-6", "gpt-6-astra", "gpt-6-sol-high", "gpt-6-luna", "gpt-6.3", "gpt-6.3-sol", "gpt-6.4-astra"} {
+		require.Empty(t, VersionedGPT6ModelID(model))
+		require.Nil(t, VersionedGPT6CodexMetadata(model))
+		require.False(t, RequiresResponsesForToolCalls(model))
+		require.False(t, RequiresGPT6Reasoning(model))
+		require.Equal(t, model == "gpt-6-sol-high" || model == "gpt-6-luna", HonorsExplicitCacheWritePrice(model))
+	}
 }

@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
-	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
@@ -67,57 +66,6 @@ var (
 		CacheCreationInputTokenCostPriority: 2.5e-05,
 		CacheReadInputTokenCost:             1e-06,
 		CacheReadInputTokenCostPriority:     2e-06,
-		LongContextInputTokenThreshold:      272_000,
-		LongContextInputCostMultiplier:      2,
-		LongContextOutputCostMultiplier:     1.5,
-		SupportsServiceTier:                 true,
-		LiteLLMProvider:                     "openai",
-		Mode:                                "chat",
-		SupportsPromptCaching:               true,
-	}
-	openAIGPT61TerraFallbackPricing = &LiteLLMModelPricing{
-		InputCostPerToken:                   1e-6,
-		InputCostPerTokenPriority:           2e-6,
-		OutputCostPerToken:                  5e-6,
-		OutputCostPerTokenPriority:          10e-6,
-		CacheCreationInputTokenCost:         1.25e-6,
-		CacheCreationInputTokenCostPriority: 2.5e-6,
-		CacheReadInputTokenCost:             0.05e-6,
-		CacheReadInputTokenCostPriority:     0.1e-6,
-		LongContextInputTokenThreshold:      272_000,
-		LongContextInputCostMultiplier:      2,
-		LongContextOutputCostMultiplier:     1.5,
-		SupportsServiceTier:                 true,
-		LiteLLMProvider:                     "openai",
-		Mode:                                "chat",
-		SupportsPromptCaching:               true,
-	}
-	openAIGPT62AstraFallbackPricing = &LiteLLMModelPricing{
-		InputCostPerToken:                   8e-6,
-		InputCostPerTokenPriority:           16e-6,
-		OutputCostPerToken:                  40e-6,
-		OutputCostPerTokenPriority:          80e-6,
-		CacheCreationInputTokenCost:         10e-6,
-		CacheCreationInputTokenCostPriority: 20e-6,
-		CacheReadInputTokenCost:             0.4e-6,
-		CacheReadInputTokenCostPriority:     0.8e-6,
-		LongContextInputTokenThreshold:      272_000,
-		LongContextInputCostMultiplier:      2,
-		LongContextOutputCostMultiplier:     1.5,
-		SupportsServiceTier:                 true,
-		LiteLLMProvider:                     "openai",
-		Mode:                                "chat",
-		SupportsPromptCaching:               true,
-	}
-	openAIGPT61SolFallbackPricing = &LiteLLMModelPricing{
-		InputCostPerToken:                   2e-6,
-		InputCostPerTokenPriority:           4e-6,
-		OutputCostPerToken:                  10e-6,
-		OutputCostPerTokenPriority:          20e-6,
-		CacheCreationInputTokenCost:         2.5e-6,
-		CacheCreationInputTokenCostPriority: 5e-6,
-		CacheReadInputTokenCost:             0.1e-6,
-		CacheReadInputTokenCostPriority:     0.2e-6,
 		LongContextInputTokenThreshold:      272_000,
 		LongContextInputCostMultiplier:      2,
 		LongContextOutputCostMultiplier:     1.5,
@@ -1485,14 +1433,20 @@ func isAntigravityThinkingTierAlias(model string) bool {
 // the published token rate, so this keeps -high/-low/-medium and -tiered
 // requests on the corresponding base model's price card.
 func normalizeGeminiThinkingTierAlias(model string) string {
-	for _, baseModel := range []string{"gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-4-carbon", "gemini-4-neon"} {
-		for _, tier := range []string{"-high", "-low", "-medium", "-tiered", "-xhigh"} {
-			if tier == "-xhigh" && baseModel != "gemini-4-neon" {
-				continue
-			}
-			if model == baseModel+tier {
-				return baseModel
-			}
+	if !strings.HasPrefix(model, "gemini-") {
+		return model
+	}
+	i := strings.LastIndexByte(model, '-')
+	base, tier := model[:i], model[i+1:]
+	switch tier {
+	case "high", "low", "medium", "tiered":
+		switch base {
+		case "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-4-carbon", "gemini-4-neon":
+			return base
+		}
+	case "xhigh":
+		if base == "gemini-4-neon" {
+			return base
 		}
 	}
 	return model
@@ -1705,32 +1659,11 @@ func (s *PricingService) matchOpenAIModel(model string) *LiteLLMModelPricing {
 		}
 	}
 
-	if openai.IsGPT61TerraModelSpelling(model) {
-		if pricing, ok := s.pricingData["gpt-6.1-terra"]; ok {
-			return pricing
-		}
-		return openAIGPT61TerraFallbackPricing
-	}
-	if base := openai.GPT63ModelID(model); base != "" {
+	if base := openai.VersionedGPT6ModelID(model); base != "" {
 		if pricing, ok := s.pricingData[base]; ok {
 			return pricing
 		}
-		return openAIGPT62AstraFallbackPricing // Same published token rates ($8/$40 per 1M).
-	}
-	if base := openai.GPT62ModelID(model); base != "" {
-		if pricing, ok := s.pricingData[base]; ok {
-			return pricing
-		}
-		if base == "gpt-6.2-sol" {
-			return openAIGPT61SolFallbackPricing // Same published token rates.
-		}
-		return openAIGPT62AstraFallbackPricing
-	}
-	if openai.IsGPT61SolModelSpelling(model) {
-		if pricing, ok := s.pricingData["gpt-6.1-sol"]; ok {
-			return pricing
-		}
-		return openAIGPT61SolFallbackPricing
+		return versionedGPT6FallbackPrices[base]
 	}
 	if openai.IsGPT6SolOrLunaModelSpelling(model) {
 		if pricing, ok := s.pricingData[normalizeKnownOpenAICodexModel(model)]; ok {
@@ -1897,46 +1830,6 @@ func (s *PricingService) getPricingFilePath() string {
 // getHashFilePath 获取哈希文件路径
 func (s *PricingService) getHashFilePath() string {
 	return filepath.Join(s.cfg.Pricing.DataDir, "model_pricing.sha256")
-}
-
-// ListModelNamesByProvider returns all model names in the catalog whose
-// LiteLLMProvider matches the given provider string (case-insensitive).
-// The returned slice is sorted alphabetically.
-func (s *PricingService) ListModelNamesByProvider(provider string) []string {
-	return s.ListModelNamesByProviders(provider)
-}
-
-// ListModelNamesForPlatform returns sorted catalog names for channel pricing sync.
-func (s *PricingService) ListModelNamesForPlatform(platform domain.PlatformSpec) []string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	provider := strings.TrimSpace(platform.LiteLLMProvider)
-	names := make([]string, 0)
-	for name, p := range s.pricingData {
-		if p == nil {
-			continue
-		}
-		if strings.EqualFold(p.LiteLLMProvider, provider) {
-			names = append(names, name)
-			continue
-		}
-		// Antigravity also routes Gemini models. Their catalog entries can
-		// carry different provider labels (e.g. Gemini or Vertex AI).
-		if platform.ID == domain.PlatformAntigravity {
-			if strings.EqualFold(p.LiteLLMProvider, "gemini") {
-				names = append(names, name)
-				continue
-			}
-			if strings.HasPrefix(name, "gemini-") {
-				if _, supported := domain.DefaultAntigravityModelMapping[name]; supported {
-					names = append(names, name)
-				}
-			}
-		}
-	}
-	sort.Strings(names)
-	return names
 }
 
 // isNumeric 检查字符串是否为纯数字

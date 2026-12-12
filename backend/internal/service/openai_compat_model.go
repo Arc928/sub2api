@@ -8,17 +8,8 @@ import (
 )
 
 func NormalizeOpenAICompatRequestedModel(model string) string {
-	if base := openai.GPT63ModelID(model); base != "" {
+	if base := openai.VersionedGPT6ModelID(model); base != "" {
 		return base
-	}
-	if base := openai.GPT62ModelID(model); base != "" {
-		return base
-	}
-	if openai.IsGPT61TerraModelSpelling(model) {
-		return "gpt-6.1-terra"
-	}
-	if openai.IsGPT61SolModelSpelling(model) {
-		return "gpt-6.1-sol"
 	}
 	trimmed := strings.TrimSpace(model)
 	if trimmed == "" {
@@ -33,9 +24,11 @@ func NormalizeOpenAICompatRequestedModel(model string) string {
 }
 
 func applyOpenAICompatModelNormalization(req *apicompat.AnthropicRequest) {
-	if req != nil && (openai.GPT63ModelID(req.Model) != "" || openai.GPT62ModelID(req.Model) != "" || openai.IsGPT61SolModelSpelling(req.Model) || openai.IsGPT61TerraModelSpelling(req.Model)) {
+	if req == nil {
+		return
+	}
+	if baseModel := openai.VersionedGPT6ModelID(req.Model); baseModel != "" {
 		canonical := openai.CanonicalizeOpenAIModelAliasSpelling(req.Model)
-		baseModel := NormalizeOpenAICompatRequestedModel(req.Model)
 		if effort, ok := strings.CutPrefix(canonical, baseModel+"-"); ok && effort != "openai-compact" {
 			req.Model = baseModel
 			if req.OutputConfig == nil {
@@ -46,10 +39,6 @@ func applyOpenAICompatModelNormalization(req *apicompat.AnthropicRequest) {
 			}
 			return
 		}
-	}
-
-	if req == nil {
-		return
 	}
 
 	originalModel := strings.TrimSpace(req.Model)

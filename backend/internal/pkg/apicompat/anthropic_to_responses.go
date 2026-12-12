@@ -86,7 +86,7 @@ func AnthropicToResponsesWithOptions(req *AnthropicRequest, options AnthropicToR
 		outputEffort := strings.ToLower(strings.TrimSpace(req.OutputConfig.Effort))
 		switch outputEffort {
 		case "max":
-			if openai.GPT63ModelID(req.Model) != "" || openai.GPT62ModelID(req.Model) != "" || openai.IsGPT61SolModelSpelling(req.Model) || openai.IsGPT61TerraModelSpelling(req.Model) {
+			if openai.VersionedGPT6ModelID(req.Model) != "" {
 				effort = "max"
 			}
 		case "ultra", "persistent":

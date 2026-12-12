@@ -20,6 +20,28 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+func TestGPT63ChatFallbackForwardsAndBillsActiveUpdate(t *testing.T) {
+	body := []byte(`{"model":"gpt-6.3-astra","reasoning":{"effort":"low"},"input":[
+		{"type":"configuration_update","reasoning":{"effort":"persistent"}},
+		{"role":"user","content":"hello"}]}`)
+	capped, changed, err := ApplyOpenAIReasoningEffortPolicy(body, "ultra", nil, "")
+	require.NoError(t, err)
+	require.True(t, changed)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(capped))
+	upstream := &httpUpstreamRecorder{resp: &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"id":"chatcmpl_test","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":2}}`)),
+	}}
+	svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig(), httpUpstream: upstream}
+	result, err := svc.forwardResponsesViaRawChatCompletions(context.Background(), c, forceChatResponsesFallbackAccount(), capped, time.Now())
+	require.NoError(t, err)
+	require.Equal(t, "ultra", gjson.GetBytes(upstream.lastBody, "reasoning_effort").String())
+	require.NotNil(t, result.ReasoningEffort)
+	require.Equal(t, "ultra", *result.ReasoningEffort)
+}
+
 func TestForwardResponses_ChatFallbackPreservesProvidedStartTime(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		t.Run(fmt.Sprintf("stream=%t", stream), func(t *testing.T) {

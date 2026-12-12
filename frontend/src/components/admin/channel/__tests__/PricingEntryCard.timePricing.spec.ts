@@ -96,7 +96,21 @@ describe('PricingEntryCard request multipliers', () => {
   it.each(['token', 'per_request', 'image', 'video'] as const)('supports every reasoning level for %s pricing and account statistics', billingMode => {
     const wrapper = shallowMount(PricingEntryCard, { props: { entry: createEntry(billingMode) } })
     expect(wrapper.findAll('[data-reasoning-effort]').map(input => input.attributes('data-reasoning-effort')))
-      .toEqual(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+      .toEqual(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'])
+  })
+
+  it('limits new effort controls to supported platforms and keeps configured overrides editable', async () => {
+    const wrapper = shallowMount(PricingEntryCard, {
+      props: { entry: createEntry(), platform: 'openai' },
+    })
+    await wrapper.get('[data-reasoning-effort="persistent"]').setValue('4')
+    const entry = wrapper.emitted('update')![0][0] as PricingFormEntry
+    expect(entry.reasoning_effort_multipliers).toEqual({ persistent: '4' })
+    await wrapper.setProps({ entry, platform: 'anthropic' })
+    expect(wrapper.find('[data-reasoning-effort="ultra"]').exists()).toBe(false)
+    expect(wrapper.get<HTMLInputElement>('[data-reasoning-effort="persistent"]').element.value).toBe('4')
+    await wrapper.setProps({ entry: createEntry() })
+    expect(wrapper.find('[data-reasoning-effort="persistent"]').exists()).toBe(false)
   })
 
   it('edits levels independently, then clears individual and all overrides', async () => {

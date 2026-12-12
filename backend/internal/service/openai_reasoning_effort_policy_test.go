@@ -82,6 +82,88 @@ func TestCanonicalRequestedReasoningEffortFromConfigurationUpdates(t *testing.T)
 	}
 }
 
+func TestGPT63EffortPolicyAndRecording(t *testing.T) {
+	for _, effort := range []string{"ultra", "persistent"} {
+		t.Run(effort, func(t *testing.T) {
+			for _, platform := range []string{PlatformOpenAI, PlatformComposite} {
+				value, err := normalizeMaxReasoningEffortForPlatform(platform, effort)
+				require.NoError(t, err)
+				require.Equal(t, effort, value)
+				_, err = NormalizeReasoningEffortMappings(platform, []ReasoningEffortMapping{{From: effort, To: "high"}, {From: "max", To: effort}})
+				require.NoError(t, err)
+			}
+			_, err := normalizeMaxReasoningEffortForPlatform(PlatformAnthropic, effort)
+			require.Error(t, err)
+			for _, tc := range []struct{ body, path string }{
+				{`{"model":"gpt-6.3-astra","reasoning":{"effort":"%s"}}`, "reasoning.effort"},
+				{`{"model":"gpt-6.3-astra","reasoning_effort":"%s"}`, "reasoning_effort"},
+				{`{"model":"gpt-6.3-astra","output_config":{"effort":"%s"}}`, "output_config.effort"},
+				{`{"model":"gpt-6.3-astra-%s","input":"hello"}`, "reasoning.effort"},
+				{`{"model":"gpt-6.3-astra-%s","messages":[]}`, "reasoning_effort"},
+			} {
+				body := []byte(fmt.Sprintf(tc.body, effort))
+				require.Equal(t, &effort, CanonicalRequestedReasoningEffort(body))
+				denied, changed, err := ApplyOpenAIReasoningEffortPolicy(body, "max", nil, ReasoningEffortOverLimitDeny)
+				require.True(t, IsReasoningEffortPolicyDenied(err))
+				require.False(t, changed)
+				require.Equal(t, body, denied)
+				capped, changed, err := ApplyOpenAIReasoningEffortPolicy(body, "high", nil, ReasoningEffortOverLimitDowngrade)
+				require.NoError(t, err)
+				require.True(t, changed)
+				require.Equal(t, "high", gjson.GetBytes(capped, tc.path).String())
+			}
+			ctx := WithOpenAIReasoningEffortPolicyForMessages(context.Background(), []byte(`{"model":"gpt-6.3-astra-`+effort+`"}`), "max", nil, "deny")
+			_, _, err = ApplyOpenAIReasoningEffortPolicyFromContext(ctx, []byte(`{"model":"gpt-6.3-astra","reasoning":{"effort":"`+effort+`"}}`))
+			require.True(t, IsReasoningEffortPolicyDenied(err))
+		})
+	}
+	require.Nil(t, CanonicalRequestedReasoningEffort(nil, "nemotron-3-ultra"))
+}
+
+func TestGPT63ActiveEffortUpdate(t *testing.T) {
+	for _, effort := range []string{"none", "minimal"} {
+		invalid := []byte(`{"input":[{"type":"configuration_update","reasoning":{"effort":"` + effort + `"}}]}`)
+		require.ErrorContains(t, validateGPT61CompatRequest(invalid, "gpt-6.3-astra"), "does not support")
+	}
+	body := []byte(`{"model":"gpt-6.3-astra","reasoning":{"effort":"low"},"input":[
+		{"type":"configuration_update","reasoning":{"effort":"max"}},
+		{"type":"configuration_update","reasoning":{"effort":"persistent"}},
+		{"role":"user","content":"next"}]}`)
+	require.Equal(t, "persistent", *CanonicalRequestedReasoningEffort(body))
+	capped, changed, err := ApplyOpenAIReasoningEffortPolicy(body, "ultra", nil, "")
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.Equal(t, "low", gjson.GetBytes(capped, "reasoning.effort").String())
+	require.Equal(t, "max", gjson.GetBytes(capped, "input.0.reasoning.effort").String())
+	require.Equal(t, "ultra", gjson.GetBytes(capped, "input.1.reasoning.effort").String())
+	var parsed map[string]any
+	require.NoError(t, json.Unmarshal(capped, &parsed))
+	for _, forwarded := range []*string{
+		extractOpenAIReasoningEffortFromView(newOpenAIRequestView(capped), "gpt-6.3-astra"),
+		extractOpenAIReasoningEffortFromBody(capped, "gpt-6.3-astra"),
+		extractOpenAIReasoningEffort(parsed, "gpt-6.3-astra"),
+	} {
+		require.NotNil(t, forwarded)
+		require.Equal(t, "ultra", *forwarded)
+		require.Equal(t, 2.0, reasoningEffortBillingMultiplier(*forwarded, map[string]float64{"ultra": 2, "persistent": 3}))
+	}
+}
+
+func TestGPT63EffortSuffixWithNoCeiling(t *testing.T) {
+	body := []byte(`{"model":"gpt-6.3-astra-persistent","input":"hello"}`)
+	got, changed, err := ApplyOpenAIReasoningEffortPolicy(body, "", nil, "")
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.Equal(t, "persistent", gjson.GetBytes(got, "reasoning.effort").String())
+	require.Equal(t, "gpt-6.3-astra-persistent", gjson.GetBytes(got, "model").String())
+
+	explicit := []byte(`{"model":"gpt-6.3-astra-ultra","reasoning":{"effort":"medium"}}`)
+	got, changed, err = ApplyOpenAIReasoningEffortPolicy(explicit, "high", nil, "deny")
+	require.NoError(t, err)
+	require.False(t, changed)
+	require.Equal(t, explicit, got)
+}
+
 func TestRequestedReasoningEffortContext(t *testing.T) {
 	t.Parallel()
 
@@ -207,7 +289,7 @@ func TestNormalizeReasoningEffortMappings(t *testing.T) {
 			require.ErrorContains(t, err, "only supported for platforms")
 		}
 
-		_, err := NormalizeReasoningEffortMappings(PlatformOpenAI, []ReasoningEffortMapping{{From: "ultra", To: "high"}})
+		_, err := NormalizeReasoningEffortMappings(PlatformOpenAI, []ReasoningEffortMapping{{From: "future", To: "high"}})
 		require.ErrorContains(t, err, "empty or unknown")
 	})
 

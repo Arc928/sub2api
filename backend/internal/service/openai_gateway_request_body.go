@@ -1154,6 +1154,11 @@ func getOpenAIReasoningEffortFromReqBody(reqBody map[string]any, requestedModel 
 	if reqBody == nil {
 		return "", false
 	}
+	if openai.GPT63ModelID(requestedModel) != "" {
+		if effort := latestParsedResponsesInputEffort(reqBody); effort != "" {
+			return normalizeOpenAIReasoningEffortForModel(effort, requestedModel), true
+		}
+	}
 
 	// Primary: reasoning.effort
 	if reasoning, ok := reqBody["reasoning"].(map[string]any); ok {
@@ -1807,7 +1812,7 @@ func normalizeOpenAIOAuthResponsesCompatibilityBody(body []byte) ([]byte, bool, 
 }
 
 func normalizeGPT6ResponsesSampling(body []byte, model string) ([]byte, bool, error) {
-	if (!openai.IsGPT6SolOrLunaModelSpelling(model) && !openai.IsGPT61SolModelSpelling(model) && openai.GPT62ModelID(model) == "" && openai.GPT63ModelID(model) == "") || gjson.GetBytes(body, "reasoning.effort").String() == "none" {
+	if (!openai.IsGPT6SolOrLunaModelSpelling(model) && !openai.RequiresGPT6Reasoning(model)) || gjson.GetBytes(body, "reasoning.effort").String() == "none" {
 		return body, false, nil
 	}
 	out := body
@@ -2178,6 +2183,11 @@ func isOpenAICodexModel(model string) bool {
 
 func extractOpenAIReasoningEffortFromView(view openAIRequestView, modelCandidates ...string) *string {
 	reasoningEffort := view.ReasoningEffort
+	if openai.GPT63ModelID(firstNonEmpty(modelCandidates...)) != "" && view.Input.IsArray() {
+		if update := latestResponsesInputEffort(view.body); update != "" {
+			reasoningEffort = update
+		}
+	}
 	if reasoningEffort == "" {
 		reasoningEffort = view.ReasoningEffortTop
 	}
@@ -2201,7 +2211,13 @@ func extractOpenAIReasoningEffortFromView(view openAIRequestView, modelCandidate
 // 非空候选；body 未携带 effort 时的模型后缀推导依次尝试每个候选——OAuth 的
 // normalizeCodexModel 会剥掉 upstreamModel 的 effort 后缀，只有原始模型名还留着。
 func extractOpenAIReasoningEffortFromBody(body []byte, modelCandidates ...string) *string {
-	reasoningEffort := strings.TrimSpace(gjson.GetBytes(body, "reasoning.effort").String())
+	var reasoningEffort string
+	if openai.GPT63ModelID(firstNonEmpty(modelCandidates...)) != "" {
+		reasoningEffort = latestResponsesInputEffort(body)
+	}
+	if reasoningEffort == "" {
+		reasoningEffort = strings.TrimSpace(gjson.GetBytes(body, "reasoning.effort").String())
+	}
 	if reasoningEffort == "" {
 		reasoningEffort = strings.TrimSpace(gjson.GetBytes(body, "reasoning_effort").String())
 	}
@@ -2225,23 +2241,30 @@ const responsesConfigurationUpdate = "configuration_update"
 // Responses clients can keep the top-level effort fixed for prompt caching.
 // Each input update takes effect from its position until another sets effort.
 func latestResponsesInputEffort(body []byte) string {
+	effort, _ := latestResponsesEffortUpdate(body)
+	return effort
+}
+
+func latestResponsesEffortUpdate(body []byte) (string, int) {
 	if !bytes.Contains(body, []byte(responsesConfigurationUpdate)) && !JSONMayEscapePlainASCII(body) {
-		return ""
+		return "", -1
 	}
 	input := parseRawJSONView(body).Get("input")
 	if !input.IsArray() {
-		return ""
+		return "", -1
 	}
 	var latest string
+	index, current := -1, 0
 	input.ForEach(func(_, item gjson.Result) bool {
 		if item.Get("type").Str == responsesConfigurationUpdate {
 			if effort := strings.TrimSpace(item.Get("reasoning.effort").Str); effort != "" {
-				latest = effort
+				latest, index = effort, current
 			}
 		}
+		current++
 		return true
 	})
-	return latest
+	return latest, index
 }
 
 func explicitRequestedReasoningEffortFromBody(body []byte) string {
@@ -2367,7 +2390,12 @@ func canonicalReasoningEffortFromModelSuffix(model string) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return NormalizeMaxReasoningEffort(parts[len(parts)-1])
+	effort := NormalizeMaxReasoningEffort(parts[len(parts)-1])
+	// Other model families use "ultra" as part of a model name.
+	if (effort == "ultra" || effort == "persistent") && openai.GPT63ModelID(modelID) == "" {
+		return ""
+	}
+	return effort
 }
 
 func extractOpenAIServiceTier(reqBody map[string]any) *string {
@@ -3249,6 +3277,20 @@ func extractOpenAIReasoningEffort(reqBody map[string]any, modelCandidates ...str
 	return &value
 }
 
+func latestParsedResponsesInputEffort(reqBody map[string]any) string {
+	items, _ := reqBody["input"].([]any)
+	for i := len(items) - 1; i >= 0; i-- {
+		item, _ := items[i].(map[string]any)
+		if item["type"] == responsesConfigurationUpdate {
+			reasoning, _ := item["reasoning"].(map[string]any)
+			if effort, _ := reasoning["effort"].(string); strings.TrimSpace(effort) != "" {
+				return strings.TrimSpace(effort)
+			}
+		}
+	}
+	return ""
+}
+
 func CanonicalRequestedReasoningEffortFromReqBody(reqBody map[string]any, modelCandidates ...string) *string {
 	if reqBody == nil {
 		return CanonicalRequestedReasoningEffort(nil, modelCandidates...)
@@ -3264,16 +3306,8 @@ func CanonicalRequestedReasoningEffortFromReqBody(reqBody map[string]any, modelC
 			raw = strings.TrimSpace(effort)
 		}
 	}
-	items, _ := reqBody["input"].([]any)
-	for i := len(items) - 1; i >= 0; i-- {
-		item, _ := items[i].(map[string]any)
-		if item["type"] == responsesConfigurationUpdate {
-			reasoning, _ := item["reasoning"].(map[string]any)
-			if effort, _ := reasoning["effort"].(string); strings.TrimSpace(effort) != "" {
-				raw = effort
-				break
-			}
-		}
+	if update := latestParsedResponsesInputEffort(reqBody); update != "" {
+		raw = update
 	}
 	if raw != "" {
 		return optionalTrimmedStringPtr(normalizeReasoningEffortMappingSource(raw))
@@ -3354,11 +3388,16 @@ func validateGPT61CompatRequest(body []byte, model string) error {
 }
 
 func validateGPT61RawEffort(body []byte, model string) error {
-	if !openai.IsGPT61SolModelSpelling(model) && !openai.IsGPT61TerraModelSpelling(model) && openai.GPT62ModelID(model) == "" && openai.GPT63ModelID(model) == "" {
+	if openai.VersionedGPT6ModelID(model) == "" {
 		return nil
 	}
 	for _, path := range []string{"reasoning.effort", "reasoning_effort", "output_config.effort"} {
 		if err := openai.ValidateGPT61ReasoningEffort(model, gjson.GetBytes(body, path).String()); err != nil {
+			return err
+		}
+	}
+	if openai.GPT63ModelID(model) != "" {
+		if err := openai.ValidateGPT63ReasoningEffort(model, latestResponsesInputEffort(body)); err != nil {
 			return err
 		}
 	}

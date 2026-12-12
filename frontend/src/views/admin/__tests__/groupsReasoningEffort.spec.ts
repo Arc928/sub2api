@@ -29,6 +29,8 @@ describe("groupsReasoningEffort", () => {
       "high",
       "xhigh",
       "max",
+      "ultra",
+      "persistent",
     ];
     for (const platform of ["openai", "composite"] as const) {
       expect(
@@ -54,6 +56,11 @@ describe("groupsReasoningEffort", () => {
       ),
     ).toEqual(["low", "medium", "high", "xhigh", "max"]);
     expect(
+      reasoningEffortSourceOptionsForPlatform("anthropic").map(
+        (option) => option.value,
+      ),
+    ).toEqual(["none", "low", "medium", "high", "xhigh", "max"]);
+    expect(
       reasoningEffortTargetOptionsForPlatform("anthropic").map(
         (option) => option.value,
       ),
@@ -72,7 +79,7 @@ describe("groupsReasoningEffort", () => {
     const rows = reasoningEffortMappingsToRows(
       [
         { from: " max ", to: " xhigh " },
-        { from: "ultra", to: "high" },
+        { from: "unknown", to: "high" },
       ],
       "openai",
     );
@@ -81,6 +88,24 @@ describe("groupsReasoningEffort", () => {
     expect(reasoningEffortMappingsToAPI(rows)).toEqual([
       { from: "max", to: "xhigh" },
     ]);
+  });
+
+  it("preserves GPT-6.3 ceilings and mappings only on supported platforms", () => {
+    const rules = [
+      { from: " PERSISTENT ", to: "ultra" },
+      { from: "ultra", to: "deny" },
+    ];
+    for (const platform of ["openai", "composite"] as const) {
+      expect(normalizeReasoningEffortForPlatform(platform, " ULTRA ")).toBe("ultra");
+      expect(normalizeReasoningEffortForPlatform(platform, "persistent")).toBe("persistent");
+      const rows = reasoningEffortMappingsToRows(rules, platform);
+      expect(validateReasoningEffortMappings(rows, platform)).toEqual({});
+      expect(reasoningEffortMappingsToAPI(rows)).toEqual([
+        { from: "persistent", to: "ultra" },
+        { from: "ultra", to: "deny" },
+      ]);
+    }
+    expect(reasoningEffortMappingsToRows(rules, "anthropic")).toEqual([]);
   });
 
   it("hydrates and validates none only as a mapping source", () => {
@@ -321,7 +346,7 @@ describe("groupsReasoningEffort", () => {
   });
 
   it("rejects custom mappings", () => {
-    const row = createReasoningEffortMappingRow({ from: "ultra", to: "high" });
+    const row = createReasoningEffortMappingRow({ from: "unknown", to: "high" });
     expect(validateReasoningEffortMappings([row], "openai")).toEqual({
       [row.pairs[0].id]: { from: "unsupportedFrom" },
     });

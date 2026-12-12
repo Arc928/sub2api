@@ -730,9 +730,7 @@ func validatePricingEntries(pricing []ChannelModelPricing) error {
 func validateReasoningEffortMultipliers(pricing []ChannelModelPricing) error {
 	for _, p := range pricing {
 		for effort, multiplier := range p.ReasoningEffortMultipliers {
-			switch effort {
-			case "none", "minimal", "low", "medium", "high", "xhigh", "max":
-			default:
+			if effort == "" || normalizeReasoningEffortMappingSource(effort) != effort {
 				return infraerrors.BadRequest("INVALID_REASONING_EFFORT_MULTIPLIER",
 					fmt.Sprintf("unsupported reasoning effort %q for models %v", effort, p.Models))
 			}

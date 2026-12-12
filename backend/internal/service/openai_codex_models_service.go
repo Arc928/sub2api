@@ -557,42 +557,20 @@ func newConfiguredCodexModelDescriptor(modelID string) configuredCodexModelDescr
 		}
 	}
 
-	if openai.IsGPT61SolModelSpelling(modelID) {
-		if err := json.Unmarshal(openai.CodexGPT61SolMetadata, &descriptor); err != nil {
-			panic(err)
-		}
-		descriptor.Slug = modelID
-		descriptor.officialMetadata = openai.CodexGPT61SolMetadata
-		// The October 12, 2026 Codex/Work default increased to 500k after
-		// the bundled official snapshot. Explicit upstream metadata still wins.
-		descriptor.ContextWindow = 500_000
-		// The two 6.2 descriptors now occupy the first two slots.
-		descriptor.Priority = 3
-	}
-	var metadata json.RawMessage
-	switch {
-	case openai.GPT63ModelID(modelID) == "gpt-6.3-astra":
-		metadata = openai.CodexGPT63AstraMetadata
-	case openai.GPT62ModelID(modelID) == "gpt-6.2-sol":
-		metadata = openai.CodexGPT62SolMetadata
-	case openai.GPT62ModelID(modelID) == "gpt-6.2-astra":
-		metadata = openai.CodexGPT62AstraMetadata
-	}
-	if len(metadata) > 0 {
+	if metadata := openai.VersionedGPT6CodexMetadata(modelID); len(metadata) > 0 {
+		// Bundled Codex descriptors can differ from public API capabilities,
+		// e.g. Terra offers low through ultra on Codex but permits none via API.
 		if err := json.Unmarshal(metadata, &descriptor); err != nil {
 			panic(err)
 		}
 		descriptor.Slug = modelID
 		descriptor.officialMetadata = metadata
-	}
-	if openai.IsGPT61TerraModelSpelling(modelID) {
-		// The Codex descriptor differs from the API model page: Codex offers
-		// low through ultra with a 500k default window. API requests keep none.
-		if err := json.Unmarshal(openai.CodexGPT61TerraMetadata, &descriptor); err != nil {
-			panic(err)
+		if openai.IsGPT61SolModelSpelling(modelID) {
+			// The October 12, 2026 Codex/Work default increased to 500k after
+			// the bundled official snapshot. Explicit upstream metadata wins.
+			descriptor.ContextWindow = 500_000
+			descriptor.Priority = 3
 		}
-		descriptor.Slug = modelID
-		descriptor.officialMetadata = openai.CodexGPT61TerraMetadata
 	}
 	return descriptor
 }

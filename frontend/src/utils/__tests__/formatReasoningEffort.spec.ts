@@ -8,6 +8,8 @@ import {
 describe('formatReasoningEffort', () => {
   it('title-cases known effort values', () => {
     expect(formatReasoningEffort('max')).toBe('Max')
+    expect(formatReasoningEffort(' ULTRA ')).toBe('Ultra')
+    expect(formatReasoningEffort('PERSISTENT')).toBe('Persistent')
     expect(formatReasoningEffort('x-high')).toBe('XHigh')
     expect(formatReasoningEffort(null)).toBe('-')
   })
@@ -21,6 +23,7 @@ describe('formatReasoningEffortMapping', () => {
 
   it('shows requested then forwarded when mapping changed the value', () => {
     expect(formatReasoningEffortMapping('max', 'xhigh')).toBe('Max → XHigh')
+    expect(formatReasoningEffortMapping('persistent', 'ultra')).toBe('Persistent → Ultra')
     expect(formatReasoningEffortMapping('high', 'medium')).toBe('High → Medium')
   })
 })

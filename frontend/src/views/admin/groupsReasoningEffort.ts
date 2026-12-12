@@ -1,21 +1,13 @@
+import { REASONING_EFFORT_LEVELS } from "@/constants/channel";
 import type {
   GroupPlatform,
   ReasoningEffortMapping,
   ReasoningEffortMatchType,
 } from "@/types";
 
-const openAIReasoningEffortValues = [
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-] as const;
-const openAIReasoningEffortSourceValues = [
-  "none",
-  ...openAIReasoningEffortValues,
-] as const;
+const openAIReasoningEffortValues = REASONING_EFFORT_LEVELS.filter(
+  (value) => value !== "none",
+);
 
 const anthropicReasoningEffortValues = [
   "low",
@@ -60,10 +52,9 @@ export function reasoningEffortOptionsForPlatform(platform: GroupPlatform) {
 export function reasoningEffortSourceOptionsForPlatform(
   platform: GroupPlatform,
 ) {
-  return (supportsReasoningEffortPolicyPlatform(platform)
-    ? openAIReasoningEffortSourceValues
-    : []
-  ).map((value) => ({ value, label: value }));
+  const options = reasoningEffortOptionsForPlatform(platform);
+  if (options.length === 0) return options;
+  return [{ value: "none", label: "none" }, ...options];
 }
 
 export function reasoningEffortTargetOptionsForPlatform(

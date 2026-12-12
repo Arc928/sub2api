@@ -119,7 +119,7 @@ type Group struct {
 	RPMLimit int
 
 	// MaxReasoningEffort limits the effective Anthropic/OpenAI reasoning effort.
-	// Empty means unlimited; supported values are minimal/low/medium/high/xhigh/max.
+	// Empty means unlimited. Allowed levels depend on the group platform.
 	MaxReasoningEffort string
 	// MaxReasoningEffortOverLimit is the access control when an explicit effort
 	// exceeds the ceiling: downgrade (default) or deny.

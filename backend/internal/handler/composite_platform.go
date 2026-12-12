@@ -145,16 +145,20 @@ func anthropicReasoningEffortPolicyForRequest(c *gin.Context, apiKey *service.AP
 }
 
 func anthropicCompatibleReasoningEffortPolicy(maxEffort string, mappings []service.ReasoningEffortMapping) (string, []service.ReasoningEffortMapping) {
-	if service.NormalizeMaxReasoningEffort(maxEffort) == "minimal" {
-		maxEffort = "low"
+	compatible := func(effort string) string {
+		switch service.NormalizeMaxReasoningEffort(effort) {
+		case "minimal":
+			return "low"
+		case "ultra", "persistent":
+			return "max"
+		}
+		return effort
 	}
 	normalizedMappings := append([]service.ReasoningEffortMapping(nil), mappings...)
 	for i := range normalizedMappings {
-		if service.NormalizeMaxReasoningEffort(normalizedMappings[i].To) == "minimal" {
-			normalizedMappings[i].To = "low"
-		}
+		normalizedMappings[i].To = compatible(normalizedMappings[i].To)
 	}
-	return maxEffort, normalizedMappings
+	return compatible(maxEffort), normalizedMappings
 }
 
 func bindRequestedReasoningEffort(c *gin.Context, body []byte, model string) {
