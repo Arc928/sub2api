@@ -1,6 +1,22 @@
 package geminicli
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/gemini"
+)
+
+func TestDefaultModelsMatchGeminiFallback(t *testing.T) {
+	native := gemini.DefaultModels()
+	if len(native) != len(DefaultModels) {
+		t.Fatalf("Gemini fallback has %d models, admin catalog has %d", len(native), len(DefaultModels))
+	}
+	for i, model := range DefaultModels {
+		if native[i].Name != "models/"+model.ID {
+			t.Errorf("catalog mismatch at %d: %q vs %q", i, native[i].Name, model.ID)
+		}
+	}
+}
 
 func TestDefaultModels_ContainsImageModels(t *testing.T) {
 	t.Parallel()
@@ -33,7 +49,7 @@ func TestGoogleOneModels_ExcludeUnsupportedNewAndImageModels(t *testing.T) {
 			t.Fatalf("expected Google One model %q to map to itself", id)
 		}
 	}
-	for _, id := range []string{"gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-3.5-flash", "gemini-4-carbon"} {
+	for _, id := range []string{"gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-3.5-flash", "gemini-4-carbon", "gemini-4-neon"} {
 		if _, ok := mapping[id]; ok {
 			t.Fatalf("did not expect unsupported Google One model %q", id)
 		}

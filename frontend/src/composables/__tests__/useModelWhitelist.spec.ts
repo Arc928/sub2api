@@ -263,6 +263,15 @@ describe('useModelWhitelist', () => {
     expect(models).toContain('gemini-3.1-pro')
   })
 
+  it('offers Neon on Gemini without turning a pricing entry into an Antigravity route', () => {
+    expect(getModelsByPlatform('gemini')).toContain('gemini-4-neon')
+    expect(getModelsByPlatform('gemini')).not.toContain('gemini-4-neon-xhigh')
+    expect(getPresetMappingsByPlatform('gemini')).toContainEqual(
+      expect.objectContaining({ from: 'gemini-4-neon', to: 'gemini-4-neon' })
+    )
+    expect(getModelsByPlatform('antigravity')).not.toContain('gemini-4-neon')
+  })
+
   it('Gemini 4 Carbon exposes the official API model without invented aliases', () => {
     const models = getModelsByPlatform('gemini')
     expect(models).toContain('gemini-4-carbon')
