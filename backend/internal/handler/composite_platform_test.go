@@ -230,15 +230,6 @@ func TestOpenAIShapedReasoningEffortPolicyForAnthropicGroup(t *testing.T) {
 	require.Equal(t, "xhigh", gjson.GetBytes(got, "reasoning.effort").String())
 }
 
-func TestCompositeExtendedReasoningEffortForAnthropic(t *testing.T) {
-	mappings := []service.ReasoningEffortMapping{{From: "high", To: "ultra"}, {From: "low", To: "deny"}}
-	ceiling, compatible := anthropicCompatibleReasoningEffortPolicy("persistent", mappings)
-	require.Equal(t, "max", ceiling)
-	require.Equal(t, "max", compatible[0].To)
-	require.Equal(t, "deny", compatible[1].To)
-	require.Equal(t, "ultra", mappings[0].To)
-}
-
 func TestAnthropicReasoningEffortPolicyForConcreteAndCompositeTargets(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	body := []byte(`{"model":"claude-fable-5-1","output_config":{"effort":"max"}}`)

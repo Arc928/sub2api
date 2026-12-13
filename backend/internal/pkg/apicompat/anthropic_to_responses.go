@@ -82,18 +82,8 @@ func AnthropicToResponsesWithOptions(req *AnthropicRequest, options AnthropicToR
 
 	// An explicit thinking disable takes precedence over output_config.effort.
 	effort := anthropicReasoningEffort(req)
-	if req.OutputConfig != nil && effort != "none" {
-		outputEffort := strings.ToLower(strings.TrimSpace(req.OutputConfig.Effort))
-		switch outputEffort {
-		case "max":
-			if openai.VersionedGPT6ModelID(req.Model) != "" {
-				effort = "max"
-			}
-		case "ultra", "persistent":
-			if openai.GPT63ModelID(req.Model) != "" {
-				effort = outputEffort
-			}
-		}
+	if (openai.GPT63ModelID(req.Model) != "" || openai.GPT62ModelID(req.Model) != "" || openai.IsGPT61SolModelSpelling(req.Model) || openai.IsGPT61TerraModelSpelling(req.Model)) && req.OutputConfig != nil && req.OutputConfig.Effort == "max" && effort != "none" {
+		effort = "max"
 	}
 	out.Reasoning = &ResponsesReasoning{
 		Effort: effort,
@@ -538,7 +528,10 @@ func isReasoningModel(model string) bool {
 	major, ok := openAIModelGeneration(model)
 	return (ok && major >= 5) ||
 		openai.IsGPT6SolOrLunaModelSpelling(model) ||
-		openai.VersionedGPT6ModelID(model) != ""
+		openai.IsGPT61SolModelSpelling(model) ||
+		openai.IsGPT61TerraModelSpelling(model) ||
+		openai.GPT62ModelID(model) != "" ||
+		openai.GPT63ModelID(model) != ""
 }
 
 // openAIModelGeneration extracts N from a "gpt-N[.M][-suffix]" model id.

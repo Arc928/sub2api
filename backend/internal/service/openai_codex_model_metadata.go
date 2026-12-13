@@ -102,7 +102,7 @@ func accountCodexToolCapabilities(account *Account, modelID string) map[string]j
 	parsed, err := url.Parse(baseURL)
 	official := err == nil && (strings.EqualFold(parsed.Hostname(), "api.openai.com") ||
 		(account.IsOpenAIOAuth() && strings.EqualFold(parsed.Hostname(), "chatgpt.com")))
-	if account.IsOpenAI() && official && (openai.VersionedGPT6ModelID(modelID) != "" || isOpenAIGPT6AstraModel(modelID)) {
+	if account.IsOpenAI() && (openai.GPT63ModelID(modelID) != "" || openai.GPT62ModelID(modelID) != "" || isOpenAIGPT6AstraModel(modelID) || openai.IsGPT61SolModelSpelling(modelID) || openai.IsGPT61TerraModelSpelling(modelID)) && official {
 		defaults := map[string]json.RawMessage{
 			"supports_search_tool":  json.RawMessage("true"),
 			"apply_patch_tool_type": json.RawMessage(`"freeform"`),
@@ -295,16 +295,18 @@ func accountCodexModelSupportsAudioInput(account *Account, modelID string, modal
 	if len(modalities) > 0 {
 		return stringSliceContains(modalities, "audio")
 	}
-	// The bundled Codex subscription manifest declares audio for GPT-6.2 Sol
-	// and GPT-6.3 Astra. GPT-6.2 Sol's public API model lacks audio input, while
-	// GPT-6.3 Astra supports audio on both Codex subscriptions and the official
-	// OpenAI API.
+	// Bundled Codex subscription manifests declare audio for GPT-6.2 Sol
+	// (subscription-only) and GPT-6.3 Astra. Official OpenAI Responses API also
+	// supports native audio input for GPT-6.3 Astra.
 	if openai.GPT63ModelID(modelID) == "gpt-6.3-astra" {
+		if account.IsOpenAIOAuthLike() {
+			return true
+		}
 		baseURL := strings.TrimSpace(account.GetCredential("base_url"))
 		if baseURL == "" {
 			baseURL = account.GetOpenAIBaseURL()
 		}
-		return account.IsOpenAIOAuthLike() || (account.IsOpenAIApiKey() && isOfficialOpenAIModelsBaseURL(baseURL))
+		return account.IsOpenAIApiKey() && isOfficialOpenAIModelsBaseURL(baseURL)
 	}
 	return account.IsOpenAIOAuthLike() && openai.GPT62ModelID(modelID) == "gpt-6.2-sol"
 }

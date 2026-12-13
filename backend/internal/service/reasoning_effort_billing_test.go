@@ -33,15 +33,15 @@ func TestReasoningEffortBillingMultiplier(t *testing.T) {
 }
 
 func TestReasoningEffortBillingSupportsAllModelsAndLevels(t *testing.T) {
-	for _, model := range []string{"claude-fable-5-1", "gpt-5.4", "gpt-6.3-astra", "gemini-2.5-pro", "custom-model"} {
+	for _, model := range []string{"claude-fable-5-1", "gpt-5.4", "gemini-2.5-pro", "custom-model"} {
 		t.Run(model, func(t *testing.T) {
 			bs, resolver := newTokenCostTestEnv(t, PlatformOpenAI, []ChannelModelPricing{{
 				Platform: PlatformOpenAI, Models: []string{model}, BillingMode: BillingModeToken,
 				InputPrice: testPtrFloat64(1e-6), OutputPrice: testPtrFloat64(2e-6),
-				ReasoningEffortMultipliers: map[string]float64{"none": 0.5, "high": 1.5, "max": 3, "ultra": 4, "persistent": 5},
+				ReasoningEffortMultipliers: map[string]float64{"none": 0.5, "high": 1.5, "max": 3},
 			}}, nil)
 			group := &Group{ID: 100, Platform: PlatformOpenAI}
-			for effort, multiplier := range map[string]float64{"none": 0.5, "high": 1.5, "max": 3, "ultra": 4, "persistent": 5, "low": 1, "": 1} {
+			for effort, multiplier := range map[string]float64{"none": 0.5, "high": 1.5, "max": 3, "low": 1, "": 1} {
 				cost, err := bs.CalculateTokenCostForRequest(TokenCostRequest{
 					Ctx: context.Background(), Model: model, Group: group, Resolver: resolver,
 					Tokens: UsageTokens{InputTokens: 1000, OutputTokens: 200}, RateMultiplier: 0.8,

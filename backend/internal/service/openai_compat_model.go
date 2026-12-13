@@ -17,12 +17,21 @@ func isOpenAIGPT6EffortSuffix(suffix string) bool {
 }
 
 func NormalizeOpenAICompatRequestedModel(model string) string {
-	if base := openai.VersionedGPT6ModelID(model); base != "" {
+	if base := openai.GPT63ModelID(model); base != "" {
 		canonical := openai.CanonicalizeOpenAIModelAliasSpelling(model)
-		if suffix, ok := strings.CutPrefix(canonical, base+"-"); ok && isCodexDateSuffix(suffix) {
+		if suffix, ok := strings.CutPrefix(canonical, base+"-"); ok && !isOpenAIGPT6EffortSuffix(suffix) && suffix != "openai-compact" {
 			return canonical
 		}
 		return base
+	}
+	if base := openai.GPT62ModelID(model); base != "" {
+		return base
+	}
+	if openai.IsGPT61TerraModelSpelling(model) {
+		return "gpt-6.1-terra"
+	}
+	if openai.IsGPT61SolModelSpelling(model) {
+		return "gpt-6.1-sol"
 	}
 	trimmed := strings.TrimSpace(model)
 	if trimmed == "" {
@@ -37,12 +46,10 @@ func NormalizeOpenAICompatRequestedModel(model string) string {
 }
 
 func applyOpenAICompatModelNormalization(req *apicompat.AnthropicRequest) {
-	if req == nil {
-		return
-	}
-	if baseModel := openai.VersionedGPT6ModelID(req.Model); baseModel != "" {
+	if req != nil && (openai.GPT63ModelID(req.Model) != "" || openai.GPT62ModelID(req.Model) != "" || openai.IsGPT61SolModelSpelling(req.Model) || openai.IsGPT61TerraModelSpelling(req.Model)) {
 		canonical := openai.CanonicalizeOpenAIModelAliasSpelling(req.Model)
-		if effort, ok := strings.CutPrefix(canonical, baseModel+"-"); ok && effort != "openai-compact" && !isCodexDateSuffix(effort) {
+		baseModel := NormalizeOpenAICompatRequestedModel(req.Model)
+		if effort, ok := strings.CutPrefix(canonical, baseModel+"-"); ok && isOpenAIGPT6EffortSuffix(effort) {
 			req.Model = baseModel
 			if req.OutputConfig == nil {
 				req.OutputConfig = &apicompat.AnthropicOutputConfig{}
@@ -52,6 +59,10 @@ func applyOpenAICompatModelNormalization(req *apicompat.AnthropicRequest) {
 			}
 			return
 		}
+	}
+
+	if req == nil {
+		return
 	}
 
 	originalModel := strings.TrimSpace(req.Model)
@@ -145,8 +156,7 @@ func openAICompatAnthropicReasoningEffort(req *apicompat.AnthropicRequest, upstr
 		}
 		return convertedEffort
 	}
-	rawEffort := strings.ToLower(strings.TrimSpace(req.OutputConfig.Effort))
-	if rawEffort != "max" && !((rawEffort == "ultra" || rawEffort == "persistent") && openai.GPT63ModelID(upstreamModel) != "") {
+	if !strings.EqualFold(strings.TrimSpace(req.OutputConfig.Effort), "max") {
 		return convertedEffort
 	}
 	if normalized := normalizeOpenAIReasoningEffortForModel(req.OutputConfig.Effort, upstreamModel); normalized != "" {

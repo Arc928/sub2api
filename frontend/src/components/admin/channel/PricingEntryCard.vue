@@ -283,8 +283,8 @@
             </button>
           </div>
           <p class="mt-1 text-xs text-gray-400">{{ t('admin.channels.form.reasoningEffortMultipliersHint') }}</p>
-          <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))]">
-            <label v-for="effort in reasoningEffortLevels" :key="effort" class="text-xs text-gray-500 dark:text-gray-400">
+          <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+            <label v-for="effort in REASONING_EFFORT_LEVELS" :key="effort" class="text-xs text-gray-500 dark:text-gray-400">
               {{ effort }}
               <input
                 :value="entry.reasoning_effort_multipliers?.[effort]"
@@ -319,7 +319,7 @@ import ModelTagInput from './ModelTagInput.vue'
 import TimePricingSection from './TimePricingSection.vue'
 import type { PricingFormEntry, IntervalFormEntry } from './types'
 import { perTokenToMTok, getPlatformTagClass, isValidPositiveMultiplier, validateReasoningEffortMultipliers } from './types'
-import { BASE_REASONING_EFFORT_LEVELS, REASONING_EFFORT_LEVELS, type ReasoningEffortLevel } from '@/constants/channel'
+import { REASONING_EFFORT_LEVELS, type ReasoningEffortLevel } from '@/constants/channel'
 import type { BillingMode } from '@/api/admin/channels'
 import channelsAPI from '@/api/admin/channels'
 
@@ -355,17 +355,6 @@ const billingModeOptions = computed(() => [
 const billingModeLabel = computed(() => {
   const opt = billingModeOptions.value.find(o => o.value === props.entry.billing_mode)
   return opt ? opt.label : props.entry.billing_mode
-})
-
-const reasoningEffortLevels = computed(() => {
-  if (!props.platform || props.platform === 'openai' || props.platform === 'composite') {
-    return REASONING_EFFORT_LEVELS
-  }
-  // Keep existing overrides editable when changing a pricing rule's platform.
-  return REASONING_EFFORT_LEVELS.filter(effort =>
-    BASE_REASONING_EFFORT_LEVELS.some(level => level === effort) ||
-    props.entry.reasoning_effort_multipliers?.[effort] != null
-  )
 })
 
 const reasoningEffortMultiplierError = computed(() =>

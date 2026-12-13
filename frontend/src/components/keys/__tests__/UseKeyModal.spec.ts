@@ -732,14 +732,10 @@ describe('UseKeyModal', () => {
     for (const model of ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra']) {
       expect(models[model].variants).not.toHaveProperty('none')
       expect(models[model].variants).not.toHaveProperty('minimal')
-      expect(models[model].limit).toEqual({ context: 1050000, output: 128000 })
-    }
-    for (const model of ['gpt-6.2-sol', 'gpt-6.2-astra']) {
       expect(models[model].variants).not.toHaveProperty('ultra')
       expect(models[model].variants).not.toHaveProperty('persistent')
+      expect(models[model].limit).toEqual({ context: 1050000, output: 128000 })
     }
-    expect(models['gpt-6.3-astra'].variants).toHaveProperty('ultra')
-    expect(models['gpt-6.3-astra'].variants).toHaveProperty('persistent')
     expect(models['gpt-6.1-sol'].variants).not.toHaveProperty('none')
     expect(models['gpt-6.1-terra']).toEqual({
       name: 'GPT-6.1 Terra',

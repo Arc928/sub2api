@@ -557,27 +557,49 @@ func newConfiguredCodexModelDescriptor(modelID string) configuredCodexModelDescr
 		}
 	}
 
-	if metadata := openai.VersionedGPT6CodexMetadata(modelID); len(metadata) > 0 {
-		// Bundled Codex descriptors can differ from public API capabilities,
-		// e.g. Terra offers low through ultra on Codex but permits none via API.
+	if openai.IsGPT61SolModelSpelling(modelID) {
+		if err := json.Unmarshal(openai.CodexGPT61SolMetadata, &descriptor); err != nil {
+			panic(err)
+		}
+		descriptor.Slug = modelID
+		descriptor.officialMetadata = openai.CodexGPT61SolMetadata
+		// The October 12, 2026 Codex/Work default increased to 500k after
+		// the bundled official snapshot. Explicit upstream metadata still wins.
+		descriptor.ContextWindow = 500_000
+		// GPT-6.3 Astra, GPT-6.2 Sol/Astra, and GPT-6.1 Terra now occupy slots 1..4.
+		descriptor.Priority = 5
+	}
+	var metadata json.RawMessage
+	var priorityOverride int
+	switch {
+	case openai.GPT63ModelID(modelID) == "gpt-6.3-astra":
+		metadata = openai.CodexGPT63AstraMetadata
+	case openai.GPT62ModelID(modelID) == "gpt-6.2-sol":
+		metadata = openai.CodexGPT62SolMetadata
+		priorityOverride = 2
+	case openai.GPT62ModelID(modelID) == "gpt-6.2-astra":
+		metadata = openai.CodexGPT62AstraMetadata
+		priorityOverride = 3
+	}
+	if len(metadata) > 0 {
 		if err := json.Unmarshal(metadata, &descriptor); err != nil {
 			panic(err)
 		}
 		descriptor.Slug = modelID
 		descriptor.officialMetadata = metadata
-		switch openai.VersionedGPT6ModelID(modelID) {
-		case "gpt-6.2-sol":
-			descriptor.Priority = 2
-		case "gpt-6.2-astra":
-			descriptor.Priority = 3
-		case "gpt-6.1-terra":
-			descriptor.Priority = 4
-		case "gpt-6.1-sol":
-			// The October 12, 2026 Codex/Work default increased to 500k after
-			// the bundled official snapshot. Explicit upstream metadata wins.
-			descriptor.ContextWindow = 500_000
-			descriptor.Priority = 5
+		if priorityOverride > 0 {
+			descriptor.Priority = priorityOverride
 		}
+	}
+	if openai.IsGPT61TerraModelSpelling(modelID) {
+		// The Codex descriptor differs from the API model page: Codex offers
+		// low through ultra with a 500k default window. API requests keep none.
+		if err := json.Unmarshal(openai.CodexGPT61TerraMetadata, &descriptor); err != nil {
+			panic(err)
+		}
+		descriptor.Slug = modelID
+		descriptor.officialMetadata = openai.CodexGPT61TerraMetadata
+		descriptor.Priority = 4
 	}
 	return descriptor
 }

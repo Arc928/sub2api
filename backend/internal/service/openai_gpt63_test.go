@@ -62,7 +62,7 @@ func TestGPT63IdentityEffortSamplingAndNoUltrafast(t *testing.T) {
 	require.NotEmpty(t, openai.CodexBaseInstructionsForModel(base))
 	require.Equal(t, openai.CodexBaseInstructionsForModel(base), openai.CodexBaseInstructionsForModel("openai/GPT-6.3-ASTRA-max"))
 
-	for _, effort := range []string{"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent", "openai-compact"} {
+	for _, effort := range []string{"none", "minimal", "low", "medium", "high", "xhigh", "max", "openai-compact"} {
 		model := "openai/" + strings.ToUpper(base) + "-" + effort
 		require.Equal(t, base, normalizeKnownOpenAICodexModel(model))
 		require.Equal(t, base, normalizeCodexModel(model))
@@ -93,7 +93,7 @@ func TestGPT63IdentityEffortSamplingAndNoUltrafast(t *testing.T) {
 	}
 
 	sampling := 0.7
-	for _, effort := range []string{"low", "medium", "high", "xhigh", "max", "ultra", "persistent"} {
+	for _, effort := range []string{"low", "medium", "high", "xhigh", "max"} {
 		req := &apicompat.AnthropicRequest{Model: base + "-" + effort, Temperature: &sampling, TopP: &sampling}
 		applyOpenAICompatModelNormalization(req)
 		converted, err := apicompat.AnthropicToResponses(req)
@@ -105,13 +105,11 @@ func TestGPT63IdentityEffortSamplingAndNoUltrafast(t *testing.T) {
 		require.Equal(t, effort, normalizeOpenAIReasoningEffortForModel(effort, base))
 	}
 
-	// Local extended efforts must survive alias mapping on the Messages bridge.
-	for _, effort := range []string{"max", "ultra", "persistent"} {
-		req := &apicompat.AnthropicRequest{
-			Model:        "public-alias",
-			OutputConfig: &apicompat.AnthropicOutputConfig{Effort: effort},
-		}
-		require.Equal(t, effort, openAICompatAnthropicReasoningEffort(req, base, "medium"))
+	// Codex CLI UI aliases ("ultra", "persistent") are resolved client-side and
+	// must not be accepted as raw API effort spellings or bypass group policy.
+	for _, alias := range []string{"ultra", "persistent"} {
+		require.Empty(t, openai.GPT63ModelID(base+"-"+alias))
+		require.Empty(t, normalizeOpenAIReasoningEffortForModel(alias, base))
 	}
 	capped, changed, err := ApplyOpenAIReasoningEffortPolicy(
 		[]byte(`{"model":"gpt-6.3-astra","reasoning":{"effort":"max"}}`),
@@ -305,7 +303,7 @@ func TestGPT63IdentityEffortSamplingAndNoUltrafast(t *testing.T) {
 		require.Equal(t, OpenAIFastTierPriority, openAIGroupForcedServiceTier(ultraAndFast, account, base))
 	}
 
-	for _, model := range []string{"gpt-6.3", "gpt-6.3-foo", "gpt-6.3-astra-preview"} {
+	for _, model := range []string{"gpt-6.3", "gpt-6.3-foo", "gpt-6.3-astra-preview", "gpt-6.3-astra-ultra", "gpt-6.3-astra-persistent"} {
 		require.Empty(t, normalizeKnownOpenAICodexModel(model))
 		require.False(t, openAIModelSupportsUltrafast(model))
 	}
@@ -635,17 +633,6 @@ func TestGPT63PricingAcrossTiersCacheTTLAndLongContext(t *testing.T) {
 					require.InDelta(t, 50*unit*5, standard.OutputCost, 1e-12)
 					require.InDelta(t, 40*unit*1.25+20*unit*2.5, standard.CacheCreationCost, 1e-12)
 					require.InDelta(t, 30*unit*0.05, standard.CacheReadCost, 1e-12)
-
-					flex, err := svc.CalculateCostUnified(CostInput{
-						Model:                     billedModel,
-						Tokens:                    tokens,
-						RateMultiplier:            1,
-						ServiceTier:               "flex",
-						Resolver:                  resolver,
-						LongContextBillingEnabled: &enabled,
-					})
-					require.NoError(t, err)
-					require.InDelta(t, standard.TotalCost*0.5, flex.TotalCost, 1e-12)
 
 					// Priority (Fast): 2x across all token buckets including 30m & 12h cache writes.
 					priority, err := svc.CalculateCostUnified(CostInput{

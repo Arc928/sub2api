@@ -111,11 +111,6 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 	// 国产模型默认 effort 补充：需要 mappedModel 判定，推迟到 billingModel 算出之后。
 	reasoningEffort = ApplyThinkingEnabledFallback(reasoningEffort, body, billingModel)
 	chatReq.Model = upstreamModel
-	if openai.GPT63ModelID(upstreamModel) != "" && reasoningEffort != nil {
-		// Chat has no configuration_update item. Forward the same active
-		// effort that will be recorded and billed for this turn.
-		chatReq.ReasoningEffort = *reasoningEffort
-	}
 	if openai.GPT62ModelID(upstreamModel) != "" || openai.GPT63ModelID(upstreamModel) != "" {
 		chatReq.Temperature = nil
 		chatReq.TopP = nil

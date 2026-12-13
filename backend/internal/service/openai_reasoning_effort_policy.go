@@ -1,10 +1,10 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
@@ -28,9 +28,7 @@ const (
 	ReasoningEffortMappingDeny = "deny"
 )
 
-// Keep in ascending policy order. "none" is a mapping source and billing
-// level, but never a ceiling.
-var openAIReasoningEffortValues = []string{"minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"}
+var openAIReasoningEffortValues = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
 var anthropicReasoningEffortValues = []string{"low", "medium", "high", "xhigh", "max"}
 
 func normalizeReasoningEffortMappingSource(raw string) string {
@@ -123,13 +121,24 @@ var reasoningEffortSeparatorRemover = strings.NewReplacer("-", "", "_", "", " ",
 func NormalizeMaxReasoningEffort(raw string) string {
 	value := strings.ToLower(strings.TrimSpace(raw))
 	value = reasoningEffortSeparatorRemover.Replace(value)
-	if value == "extrahigh" {
+	switch value {
+	case "":
+		return ""
+	case "minimal":
+		return "minimal"
+	case "low":
+		return "low"
+	case "medium":
+		return "medium"
+	case "high":
+		return "high"
+	case "xhigh", "extrahigh":
 		return "xhigh"
+	case "max":
+		return "max"
+	default:
+		return ""
 	}
-	if slices.Contains(openAIReasoningEffortValues, value) {
-		return value
-	}
-	return ""
 }
 
 func reasoningEffortValuesForPlatform(platform string) []string {
@@ -210,8 +219,22 @@ func normalizeMaxReasoningEffortOverLimitForPlatform(platform, raw string) (stri
 }
 
 func reasoningEffortRank(raw string) (int, bool) {
-	index := slices.Index(openAIReasoningEffortValues, NormalizeMaxReasoningEffort(raw))
-	return index + 1, index >= 0
+	switch NormalizeMaxReasoningEffort(raw) {
+	case "minimal":
+		return 1, true
+	case "low":
+		return 2, true
+	case "medium":
+		return 3, true
+	case "high":
+		return 4, true
+	case "xhigh":
+		return 5, true
+	case "max":
+		return 6, true
+	default:
+		return 0, false
+	}
 }
 
 func normalizeReasoningEffortMatchType(matchType, model string) (string, error) {
@@ -432,10 +455,6 @@ func WithOpenAIReasoningEffortPolicy(ctx context.Context, maxEffort string, mapp
 func WithOpenAIReasoningEffortPolicyForMessages(ctx context.Context, body []byte, maxEffort string, mappings []ReasoningEffortMapping, overLimit string) context.Context {
 	effort := gjson.GetBytes(body, "output_config.effort")
 	if effort.Type != gjson.String || strings.TrimSpace(effort.String()) == "" {
-		// The Messages bridge promotes explicit GPT-6.3 suffixes into output_config.
-		if gpt63EffortSuffix(gjson.GetBytes(body, "model").String()) != "" {
-			return WithOpenAIReasoningEffortPolicy(ctx, maxEffort, mappings, overLimit)
-		}
 		if gjson.GetBytes(body, "thinking.type").String() != "disabled" {
 			maxEffort = ""
 		}
@@ -497,68 +516,28 @@ func sanitizeGroupReasoningEffortPolicy(group *Group) {
 	group.ReasoningEffortMappings = mappings
 }
 
-type effortField struct {
-	path, value string
-	fromSuffix  bool
-}
-
-func gpt63EffortSuffix(model string) string {
-	if openai.GPT63ModelID(model) == "" {
-		return ""
-	}
-	return canonicalReasoningEffortFromModelSuffix(model)
-}
-
-func requestEffortFields(body []byte, model, suffix string) []effortField {
-	var fields []effortField
-	for _, path := range []string{"reasoning.effort", "reasoning_effort", "output_config.effort"} {
-		if value := strings.TrimSpace(gjson.GetBytes(body, path).Str); value != "" {
-			fields = append(fields, effortField{path: path, value: value})
-		}
-	}
-	// Only evaluate the active update. Rewriting earlier turns changes the
-	// prompt-cache prefix and can reject an already superseded effort.
-	if effort, index := latestResponsesEffortUpdate(body, model); index >= 0 {
-		fields = append(fields, effortField{path: fmt.Sprintf("input.%d.reasoning.effort", index), value: effort})
-		return fields
-	}
-	if len(fields) == 0 && suffix != "" {
-		// Codex strips local model suffixes. Keep the original routing key
-		// and set the effective level explicitly before conversion.
-		path := "reasoning.effort"
-		if gjson.GetBytes(body, "messages").IsArray() {
-			path = "reasoning_effort"
-		}
-		fields = append(fields, effortField{path: path, value: suffix, fromSuffix: true})
-	}
-	return fields
-}
-
 // ApplyReasoningEffortPolicy applies one mapping (optionally scoped to
 // the request model by exact name, prefix, or suffix) and then either caps
 // known effort levels or rejects the request when the group is configured to
 // deny values above the ceiling. A mapping whose target is deny rejects the
-// request when that source value is present. Keep omitted defaults intact
-// unless the client explicitly selected an effort via a GPT-6.3 model suffix.
+// request when that source value is present. Omitted values remain untouched
+// so upstream defaults stay in control. It understands both OpenAI and
+// Anthropic request field shapes, including Responses input[] configuration_update
+// items used by Codex CLI for mid-session reasoning effort updates.
 func ApplyReasoningEffortPolicy(body []byte, maxEffort string, mappings []ReasoningEffortMapping, overLimit string) ([]byte, bool, error) {
 	return applyReasoningEffortPolicy(body, "", maxEffort, mappings, overLimit, false)
 }
 
 func applyReasoningEffortPolicy(body []byte, modelOverride, maxEffort string, mappings []ReasoningEffortMapping, overLimit string, gpt63PersistentOnly bool) ([]byte, bool, error) {
 	maxRank, hasMax := reasoningEffortRank(maxEffort)
-	if len(body) == 0 {
+	if len(body) == 0 || (!hasMax && (gpt63PersistentOnly || len(mappings) == 0)) {
 		return body, false, nil
 	}
 	requestModel := strings.TrimSpace(modelOverride)
 	if requestModel == "" {
 		requestModel = strings.TrimSpace(gjson.GetBytes(body, "model").String())
 	}
-	suffix := ""
-	if gpt63PersistentOnly {
-		if !hasMax || openai.GPT63ModelID(requestModel) == "" {
-			return body, false, nil
-		}
-	} else if suffix = gpt63EffortSuffix(requestModel); !hasMax && len(mappings) == 0 && suffix == "" {
+	if gpt63PersistentOnly && openai.GPT63ModelID(requestModel) == "" {
 		return body, false, nil
 	}
 	deny := hasMax && NormalizeMaxReasoningEffortOverLimit(overLimit) == ReasoningEffortOverLimitDeny
@@ -600,16 +579,25 @@ func applyReasoningEffortPolicy(body []byte, modelOverride, maxEffort string, ma
 
 	result := body
 	changed := false
-	for _, field := range requestEffortFields(body, requestModel, suffix) {
-		effective, mutated, err := evaluateEffort(field.value)
-		if err != nil {
-			return body, false, err
+	for _, path := range []string{"reasoning.effort", "reasoning_effort", "output_config.effort"} {
+		field := gjson.GetBytes(result, path)
+		if !field.Exists() || field.Type != gjson.String {
+			continue
 		}
-		if !mutated && !field.fromSuffix {
+		original := strings.TrimSpace(field.String())
+		if original == "" {
 			continue
 		}
 
-		updated, err := sjson.SetBytes(result, field.path, effective)
+		effective, mutated, err := evaluateEffort(original)
+		if err != nil {
+			return body, false, err
+		}
+		if !mutated {
+			continue
+		}
+
+		updated, err := sjson.SetBytes(result, path, effective)
 		if err != nil {
 			continue
 		}
@@ -638,6 +626,54 @@ func applyReasoningEffortPolicy(body []byte, modelOverride, maxEffort string, ma
 			return body, false, err
 		}
 		changed = true
+	}
+
+	if bytes.Contains(result, []byte(responsesConfigurationUpdate)) || JSONMayEscapePlainASCII(result) {
+		input := parseRawJSONView(result).Get("input")
+		if input.IsArray() {
+			// Codex CLI durably appends configuration_update items to input[] across
+			// turns without removing prior updates until compaction. Evaluate only the
+			// latest recognized update so superseded historical entries neither lock
+			// out a compliant turn under deny nor mutate prompt-cache prefixes under
+			// downgrade, while trailing empty/unrecognized strings cannot shadow an
+			// active disallowed effort.
+			lastIdx := -1
+			lastEffort := ""
+			idx := 0
+			input.ForEach(func(_, item gjson.Result) bool {
+				curIdx := idx
+				idx++
+				if item.Get("type").Str != responsesConfigurationUpdate {
+					return true
+				}
+				field := item.Get("reasoning.effort")
+				if !field.Exists() || field.Type != gjson.String {
+					return true
+				}
+				original := strings.TrimSpace(field.String())
+				if original == "" {
+					return true
+				}
+				if normalizeReasoningEffortMappingSource(original) != "" || isGPT63PersistentEffort(requestModel, original) {
+					lastIdx = curIdx
+					lastEffort = original
+				}
+				return true
+			})
+			if lastIdx >= 0 {
+				effective, mutated, err := evaluateEffort(lastEffort)
+				if err != nil {
+					return body, false, err
+				}
+				if mutated {
+					updated, err := sjson.SetBytes(result, fmt.Sprintf("input.%d.reasoning.effort", lastIdx), effective)
+					if err == nil {
+						result = updated
+						changed = true
+					}
+				}
+			}
+		}
 	}
 
 	return result, changed, nil
