@@ -10,7 +10,6 @@ export interface ModelAllowlistItem {
 
 export interface ModelAllowlistState {
   enabled: boolean
-  savedModels: string[]
   items: ModelAllowlistItem[]
 }
 
@@ -21,8 +20,7 @@ export const createModelAllowlistState = (
   config?: Partial<ModelAllowlistConfig> | null,
 ): ModelAllowlistState => ({
   enabled: config?.enabled ?? false,
-  savedModels: normalizeModels(config?.models ?? []),
-  items: [],
+  items: normalizeModels(config?.models ?? []).map(id => ({ id, selected: true })),
 })
 
 export const hydrateModelAllowlistState = (
@@ -38,31 +36,17 @@ export const setModelAllowlistCandidates = (
   state: ModelAllowlistState,
   candidates: string[],
 ) => {
-  const normalizedCandidates = normalizeModels(candidates)
-  const currentSelected = new Set(
-    state.items.filter(item => item.selected).map(item => item.id),
-  )
-  const currentKnown = new Set(state.items.map(item => item.id))
-  const savedSelected = new Set(state.savedModels)
-  const hasExistingItems = state.items.length > 0
-  const selectionOrder = normalizeModels([
-    ...state.items.map(item => item.id),
-    ...state.savedModels,
-    ...normalizedCandidates,
-  ])
+  // 候选只供选择。首次加载和刷新都不自动授权，也不重置手动选择和排序。
+  const known = new Set(state.items.map(item => item.id.toLowerCase()))
+  for (const id of normalizeModels(candidates)) {
+    if (!known.has(id.toLowerCase())) state.items.push({ id, selected: false })
+  }
+}
 
-  state.items = selectionOrder.map(id => {
-    const selected = hasExistingItems
-      ? currentSelected.has(id)
-      : state.savedModels.length > 0
-        ? savedSelected.has(id)
-        : normalizedCandidates.includes(id)
-
-    return {
-      id,
-      selected: selected && (currentKnown.has(id) || savedSelected.has(id) || state.savedModels.length === 0),
-    }
-  })
+// 只对已知类型的档位做界面分组，不生成新的请求 ID 或通配符。
+export const antigravityModelFamily = (id: string): string => {
+  if (id.includes('*')) return id
+  return id.replace(/^((?:gemini-|claude-).+)-(low|medium|high|xhigh|tiered|thinking)$/i, '$1')
 }
 
 export const toggleModelAllowlistItem = (
@@ -75,14 +59,12 @@ export const toggleModelAllowlistItem = (
   }
 }
 
-export const selectAllModelAllowlistItems = (state: ModelAllowlistState) => {
-  state.items.forEach(item => {
-    item.selected = true
-  })
+export const setModelAllowlistSelection = (items: ModelAllowlistItem[], selected: boolean) => {
+  for (const item of items) item.selected = selected
 }
 
-export const invertModelAllowlistSelection = (state: ModelAllowlistState) => {
-  state.items.forEach(item => {
+export const invertModelAllowlistSelection = (items: ModelAllowlistItem[]) => {
+  items.forEach(item => {
     item.selected = !item.selected
   })
 }
@@ -115,10 +97,7 @@ export const addCustomModelAllowlistItem = (
   if (!entry) {
     return 'empty'
   }
-  if (
-    state.items.some(item => item.id.toLowerCase() === entry.toLowerCase()) ||
-    state.savedModels.some(model => model.toLowerCase() === entry.toLowerCase())
-  ) {
+  if (state.items.some(item => item.id.toLowerCase() === entry.toLowerCase())) {
     return 'duplicate'
   }
   state.items.push({ id: entry, selected: true })
@@ -129,9 +108,7 @@ export const buildModelAllowlistConfig = (
   state: ModelAllowlistState,
 ): ModelAllowlistConfig => ({
   enabled: state.enabled,
-  models: state.items.length > 0
-    ? state.items.filter(item => item.selected).map(item => item.id)
-    : [...state.savedModels],
+  models: state.items.filter(item => item.selected).map(item => item.id),
 })
 
 export const selectedModelAllowlistCount = (state: ModelAllowlistState): number =>
@@ -142,10 +119,10 @@ const normalizeModels = (models: string[]): string[] => {
   const out: string[] = []
   for (const raw of models) {
     const model = raw.trim()
-    if (!model || seen.has(model)) {
+    if (!model || seen.has(model.toLowerCase())) {
       continue
     }
-    seen.add(model)
+    seen.add(model.toLowerCase())
     out.push(model)
   }
   return out

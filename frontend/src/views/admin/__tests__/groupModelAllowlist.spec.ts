@@ -2,32 +2,30 @@ import { describe, expect, it } from "vitest";
 
 import {
   addCustomModelAllowlistItem,
-  createModelAllowlistState,
   type ModelAllowlistAddError,
-} from "../groupModelAllowlist";
-
-import {
   buildModelAllowlistConfig,
   createModelAllowlistState,
   hydrateModelAllowlistState,
   invertModelAllowlistSelection,
   moveModelAllowlistItem,
-  selectAllModelAllowlistItems,
+  setModelAllowlistSelection,
   setModelAllowlistCandidates,
   toggleModelAllowlistItem,
 } from "../groupModelAllowlist";
 
 describe("groupModelAllowlist", () => {
-  it("selects all default candidates for a new disabled config", () => {
+  it("does not authorize candidates on the first load or when enabling the allowlist", () => {
     const state = createModelAllowlistState();
 
     setModelAllowlistCandidates(state, ["gpt-5.5", "gpt-5.4"]);
 
     expect(state.enabled).toBe(false);
     expect(state.items).toEqual([
-      { id: "gpt-5.5", selected: true },
-      { id: "gpt-5.4", selected: true },
+      { id: "gpt-5.5", selected: false },
+      { id: "gpt-5.4", selected: false },
     ]);
+    state.enabled = true;
+    expect(buildModelAllowlistConfig(state).models).toEqual([]);
   });
 
   it("keeps saved selections and marks new candidates as unselected when editing", () => {
@@ -49,14 +47,16 @@ describe("groupModelAllowlist", () => {
   it("preserves explicitly unselected saved candidates when candidates refresh", () => {
     const state = createModelAllowlistState({
       enabled: true,
-      models: ["gpt-5.5"],
+      models: ["gpt-5.5", "gpt-5.4"],
     });
 
-    setModelAllowlistCandidates(state, ["gpt-5.5", "gpt-5.4"]);
+    toggleModelAllowlistItem(state, "gpt-5.4");
+    setModelAllowlistCandidates(state, ["GPT-5.5", "gpt-5.4", "other", "OTHER"]);
 
     expect(state.items).toEqual([
       { id: "gpt-5.5", selected: true },
       { id: "gpt-5.4", selected: false },
+      { id: "other", selected: false },
     ]);
   });
 
@@ -105,7 +105,7 @@ describe("groupModelAllowlist", () => {
       models: ["gpt-5.5"],
     }, ["gpt-5.5", "gpt-5.4", "gpt-5.4-mini"]);
 
-    selectAllModelAllowlistItems(state);
+    setModelAllowlistSelection(state.items, true);
 
     expect(state.items).toEqual([
       { id: "gpt-5.5", selected: true },
@@ -120,7 +120,7 @@ describe("groupModelAllowlist", () => {
       models: ["gpt-5.5"],
     }, ["gpt-5.5", "gpt-5.4", "gpt-5.4-mini"]);
 
-    invertModelAllowlistSelection(state);
+    invertModelAllowlistSelection(state.items);
 
     expect(state.items).toEqual([
       { id: "gpt-5.5", selected: false },
@@ -154,7 +154,7 @@ describe("addCustomModelAllowlistItem", () => {
     expect(addCustomModelAllowlistItem(s, "gpt-*-5.4")).toBeNull();
     expect(addCustomModelAllowlistItem(s, "*codex")).toBeNull();
     expect(addCustomModelAllowlistItem(s, "gpt-*-codex-*")).toBeNull();
-    expect(buildModelAllowlistConfig(s).models).toEqual(["gpt-*-5.4", "*codex", "gpt-*-codex-*"]);
+    expect(buildModelAllowlistConfig(s).models).toEqual(["gpt-5.4", "gpt-*-5.4", "*codex", "gpt-*-codex-*"]);
   });
 
   it("rejects duplicates case-insensitively", () => {

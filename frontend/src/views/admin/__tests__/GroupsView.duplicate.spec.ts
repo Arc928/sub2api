@@ -325,6 +325,45 @@ describe('GroupsView duplicate action', () => {
     wrapper.unmount()
   })
 
+  it('saves Antigravity allowlist edits while retaining selected models outside the search results', async () => {
+    const group: AdminGroup = {
+      ...sourceGroup,
+      platform: 'antigravity',
+      supported_model_scopes: ['gemini_text'],
+      model_allowlist: { enabled: true, models: ['gemini-4-carbon', 'gemini-4-argon-low'] }
+    }
+    listGroups.mockResolvedValue({ items: [group], total: 1, page: 1, page_size: 20, pages: 1 })
+    getModelAllowlistCandidates.mockResolvedValue([
+      'gemini-4-carbon', 'gemini-4-argon-low', 'gemini-4-argon-medium', 'gemini-4-argon-high'
+    ])
+    updateGroup.mockResolvedValue(group)
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+    await flushPromises()
+
+    const form = wrapper.get('#edit-group-form')
+    await form.get('input[type="search"][data-model-search]').setValue('argon')
+    expect(form.find('input[data-model-id="gemini-4-carbon"]').exists()).toBe(false)
+    const high = form.get<HTMLInputElement>('input[data-model-id="gemini-4-argon-high"]')
+    const low = form.get<HTMLInputElement>('input[data-model-id="gemini-4-argon-low"]')
+    expect(high.element.checked).toBe(false)
+    expect(low.element.checked).toBe(true)
+    await high.setValue(true)
+    await low.setValue(false)
+    await form.trigger('submit')
+    await flushPromises()
+
+    expect(updateGroup).toHaveBeenCalledTimes(1)
+    const [id, payload] = updateGroup.mock.calls[0]
+    expect(id).toBe(group.id)
+    expect(payload.model_allowlist).toStrictEqual({
+      enabled: true, models: ['gemini-4-carbon', 'gemini-4-argon-high']
+    })
+    expect(payload).not.toHaveProperty('hidden_models')
+    wrapper.unmount()
+  })
+
   it('loads, edits, and saves custom reasoning multipliers for group pricing', async () => {
     const group = {
       ...sourceGroup,
