@@ -1811,6 +1811,17 @@ func normalizeOpenAIOAuthResponsesCompatibilityBody(body []byte) ([]byte, bool, 
 	return replaceOpenAIRawInput(normalized, input, items), true, nil
 }
 
+func normalizeGPT63ResponsesRequest(body []byte, model string) ([]byte, error) {
+	if openai.GPT63ModelID(model) == "" {
+		return body, nil
+	}
+	if err := validateGPT61RawEffort(body, model); err != nil {
+		return body, err
+	}
+	normalized, _, err := normalizeGPT6ResponsesSampling(body, model)
+	return normalized, err
+}
+
 func normalizeGPT6ResponsesSampling(body []byte, model string) ([]byte, bool, error) {
 	if (!openai.IsGPT6SolOrLunaModelSpelling(model) && !openai.RequiresGPT6Reasoning(model)) || gjson.GetBytes(body, "reasoning.effort").String() == "none" {
 		return body, false, nil
@@ -2241,11 +2252,11 @@ const responsesConfigurationUpdate = "configuration_update"
 // Responses clients can keep the top-level effort fixed for prompt caching.
 // Each input update takes effect from its position until another sets effort.
 func latestResponsesInputEffort(body []byte) string {
-	effort, _ := latestResponsesEffortUpdate(body)
+	effort, _ := latestResponsesEffortUpdate(body, "")
 	return effort
 }
 
-func latestResponsesEffortUpdate(body []byte) (string, int) {
+func latestResponsesEffortUpdate(body []byte, model string) (string, int) {
 	if !bytes.Contains(body, []byte(responsesConfigurationUpdate)) && !JSONMayEscapePlainASCII(body) {
 		return "", -1
 	}
@@ -2258,7 +2269,12 @@ func latestResponsesEffortUpdate(body []byte) (string, int) {
 	input.ForEach(func(_, item gjson.Result) bool {
 		if item.Get("type").Str == responsesConfigurationUpdate {
 			if effort := strings.TrimSpace(item.Get("reasoning.effort").Str); effort != "" {
-				latest, index = effort, current
+				// An invalid trailing value must not shadow a valid update.
+				if normalizeReasoningEffortMappingSource(effort) != "" || (strings.EqualFold(effort, "disabled") && (model == "" || openai.GPT63ModelID(model) != "")) {
+					latest, index = effort, current
+				} else if index < 0 {
+					latest = effort
+				}
 			}
 		}
 		current++
@@ -2796,6 +2812,32 @@ func writeOpenAIFastPolicyBlockedResponse(c *gin.Context, err *OpenAIFastBlocked
 	})
 }
 
+// writeOpenAIReasoningEffortPolicyDeniedResponse writes a 403 JSON response
+// (or a Responses SSE failure event when compact/slot-wait keepalive already
+// committed HTTP 200 text/event-stream headers) for a request denied by the
+// group reasoning effort policy.
+func writeOpenAIReasoningEffortPolicyDeniedResponse(c *gin.Context, err error) {
+	if c == nil || err == nil {
+		return
+	}
+	MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalPolicyDenied)
+	MarkResponseCommitted(c)
+	if StopOpenAICompactSSEKeepaliveCommitted(c) ||
+		(c.Writer != nil && c.Writer.Written() && strings.HasPrefix(c.Writer.Header().Get("Content-Type"), "text/event-stream")) {
+		writeOpenAICompactSSEFailureMessage(c, http.StatusForbidden, "permission_error", err.Error())
+		return
+	}
+	if c.Writer == nil {
+		return
+	}
+	c.JSON(http.StatusForbidden, gin.H{
+		"error": gin.H{
+			"type":    "permission_error",
+			"message": err.Error(),
+		},
+	})
+}
+
 // applyOpenAIFastPolicyToWSResponseCreate evaluates the OpenAI fast policy
 // against a single client→upstream WebSocket frame whose top-level
 // "type"=="response.create". It mirrors the HTTP-side
@@ -3279,16 +3321,23 @@ func extractOpenAIReasoningEffort(reqBody map[string]any, modelCandidates ...str
 
 func latestParsedResponsesInputEffort(reqBody map[string]any) string {
 	items, _ := reqBody["input"].([]any)
+	var unknown string
 	for i := len(items) - 1; i >= 0; i-- {
 		item, _ := items[i].(map[string]any)
 		if item["type"] == responsesConfigurationUpdate {
 			reasoning, _ := item["reasoning"].(map[string]any)
 			if effort, _ := reasoning["effort"].(string); strings.TrimSpace(effort) != "" {
-				return strings.TrimSpace(effort)
+				effort = strings.TrimSpace(effort)
+				if normalizeReasoningEffortMappingSource(effort) != "" || strings.EqualFold(effort, "disabled") {
+					return effort
+				}
+				if unknown == "" {
+					unknown = effort
+				}
 			}
 		}
 	}
-	return ""
+	return unknown
 }
 
 func CanonicalRequestedReasoningEffortFromReqBody(reqBody map[string]any, modelCandidates ...string) *string {
@@ -3315,60 +3364,33 @@ func CanonicalRequestedReasoningEffortFromReqBody(reqBody map[string]any, modelC
 	return CanonicalRequestedReasoningEffort(nil, modelCandidates...)
 }
 
-func normalizeOpenAIReasoningEffort(raw string) string {
-	value := strings.ToLower(strings.TrimSpace(raw))
-	if value == "" {
-		return ""
-	}
-
-	// Normalize separators for "x-high"/"x_high" variants.
-	value = strings.NewReplacer("-", "", "_", "", " ", "").Replace(value)
-
-	switch value {
-	case "none", "minimal", "low", "medium", "high":
-		return value
-	case "xhigh", "extrahigh", "max":
-		return "xhigh"
-	default:
-		// Only store known effort levels for now to keep UI consistent.
-		return ""
-	}
-}
-
 func normalizeOpenAIReasoningEffortForModel(raw, model string) string {
-	trimmed := strings.ToLower(strings.TrimSpace(raw))
-	if trimmed == "none" && openai.IsGPT6SolOrLunaModelSpelling(model) {
-		return "none"
+	effort := normalizeReasoningEffortMappingSource(raw)
+	if (effort == "ultra" || effort == "persistent") && openai.GPT63ModelID(model) == "" {
+		return ""
 	}
-	if trimmed == "max" && supportsOpenAIReasoningEffortMax(model) {
-		return "max"
+	if effort == "max" && usesLegacyOpenAIMaxEffort(model) {
+		return "xhigh"
 	}
-	if (trimmed == "ultra" || trimmed == "persistent") && openai.GPT63ModelID(model) != "" {
-		return trimmed
-	}
-	return normalizeOpenAIReasoningEffort(raw)
+	return effort
 }
 
-// supportsOpenAIReasoningEffortMax reports model families whose upstream scale
-// has a distinct max level. Other models keep the legacy max -> xhigh behavior.
-func supportsOpenAIReasoningEffortMax(model string) bool {
-	if isOpenAIGPT6Model(model) || isOpenAIGPT56Model(model) {
-		return true
+// 新模型默认保留 max。只匹配明确的旧型号及其已知后缀，避免把相似名称误判为旧模型。
+func usesLegacyOpenAIMaxEffort(model string) bool {
+	id := strings.TrimSuffix(canonicalizeOpenAIModelAliasSpelling(model), "-openai-compact")
+	if i := strings.LastIndexByte(id, '-'); i >= 0 && isOpenAIGPT6EffortSuffix(id[i+1:]) {
+		id = id[:i]
 	}
-
-	normalized := strings.ToLower(lastOpenAIModelSegment(model))
-	normalized = strings.ReplaceAll(normalized, "_", "-")
-	switch {
-	case normalized == "minimax-m4":
-		return true
-	case strings.HasPrefix(normalized, "deepseek-v4"), strings.HasPrefix(normalized, "deepseek-flash"):
-		// deepseek-flash（= DeepSeek-V4.1-Flash）与 v4 系同为 low/high/max 档位。
-		return true
-	case strings.HasPrefix(normalized, "glm-"):
-		return true
-	case strings.HasPrefix(normalized, "kimi-"), strings.HasPrefix(normalized, "moonshot-"):
-		return true
-	case normalized == "k3" || strings.HasPrefix(normalized, "k3-") || isKimiK31Model(normalized):
+	if n := len(id); n > 11 && id[n-11] == '-' && isCodexDateSuffix(id[n-10:]) {
+		id = id[:n-11]
+	}
+	switch id {
+	case "gpt-5", "gpt-5-mini", "gpt-5-nano", "gpt-5-codex", "codex-mini-latest",
+		"gpt-5.1", "gpt-5.1-codex", "gpt-5.1-codex-mini",
+		"gpt-5.2", "gpt-5.2-codex", "gpt-5.2-pro",
+		"gpt-5.3", "gpt-5.3-codex", "gpt-5.3-codex-spark",
+		"gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4-pro", "gpt-5.4-chat-latest",
+		"gpt-5.5", "gpt-5.5-pro":
 		return true
 	default:
 		return false

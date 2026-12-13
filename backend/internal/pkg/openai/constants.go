@@ -287,9 +287,28 @@ func lookupVersionedGPT6(canonical string) versionedGPT6Model {
 			if m.extendedEfforts {
 				return m
 			}
+		default:
+			if m.id == "gpt-6.3-astra" && isGPT6DateSuffix(suffix) {
+				return m
+			}
 		}
 	}
 	return versionedGPT6Model{}
+}
+
+func isGPT6DateSuffix(suffix string) bool {
+	if len(suffix) != 10 || suffix[4] != '-' || suffix[7] != '-' {
+		return false
+	}
+	for i := 0; i < len(suffix); i++ {
+		if i == 4 || i == 7 {
+			continue
+		}
+		if suffix[i] < '0' || suffix[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // VersionedGPT6ModelID returns the published ID for known GPT-6.x models.
@@ -355,9 +374,6 @@ func ValidateGPT61ReasoningEffort(model, effort string) error {
 		levels := "low, medium, high, xhigh or max"
 		if m.acceptsNone {
 			levels = "none, " + levels
-		}
-		if m.extendedEfforts {
-			levels = "low, medium, high, xhigh, max, ultra or persistent"
 		}
 		return fmt.Errorf("%s does not support reasoning effort %q; use %s", m.id, effort, levels)
 	}

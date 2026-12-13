@@ -148,8 +148,7 @@
     "supported_modalities": [
       "text",
       "image",
-      "audio",
-      "video"
+      "audio"
     ],
     "supported_output_modalities": [
       "text"
