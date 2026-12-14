@@ -10,12 +10,12 @@
         <div class="min-w-0">
           <div class="flex min-w-0 flex-wrap items-center gap-1.5">
             <div class="flex min-w-0 items-center gap-1">
-              <h3 class="min-w-0 break-all text-base font-semibold text-gray-950 dark:text-white">
+              <h3 class="min-w-0 text-[15px] font-semibold leading-5 text-gray-950 dark:text-white">
                 {{ m.name }}
               </h3>
               <button
                 type="button"
-                class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-dark-300 dark:hover:bg-dark-700 dark:hover:text-primary-400"
+                class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-dark-300 dark:hover:bg-dark-700 dark:hover:text-primary-400"
                 :title="t('modelPlaza.table.copyModelId', { model: m.name })"
                 :aria-label="t('modelPlaza.table.copyModelId', { model: m.name })"
                 @click="copyToClipboard(m.name)"
@@ -46,59 +46,37 @@
           </div>
         </div>
 
-        <span class="model-rate" :aria-label="t('modelPlaza.table.rate')">
+        <span
+          v-if="m.pricing"
+          class="model-rate"
+          :class="platformDiscountClass(m.platform)"
+          :title="t('modelPlaza.table.rate')"
+        >
           {{ formatRate(rateForModel(m)) }}x
         </span>
       </header>
 
-      <div v-if="billingMode(m) === BILLING_MODE_TOKEN" class="price-list">
-        <section
-          v-for="row in tokenPriceRows(m)"
-          :key="row.kind"
-          class="price-row"
-          :data-price-kind="row.kind"
-        >
-          <div class="price-main">
-            <span class="price-label">{{ row.label }}</span>
-            <strong class="paid-price">
-              {{ row.paid }}<span v-if="row.paid !== '-'" class="price-unit">{{ t('modelPlaza.table.unitPerMillionShort') }}</span>
-            </strong>
-          </div>
-          <p class="price-meta">
-            {{ t('modelPlaza.table.originalPrice') }}
-            <span class="font-mono font-semibold text-gray-700 dark:text-dark-200">
-              {{ row.original }}<template v-if="row.original !== '-'">{{ t('modelPlaza.table.unitPerMillionShort') }}</template>
-            </span>
-            <span aria-hidden="true">·</span>
-            {{ t('modelPlaza.table.rate') }}
-            <span class="font-mono font-semibold text-gray-700 dark:text-dark-200">{{ formatRate(effectiveRate) }}x</span>
-          </p>
-        </section>
+      <div v-if="!m.pricing" class="pricing-unavailable">
+        {{ t('modelPlaza.detail.noPricing') }}
       </div>
 
-      <div v-else class="price-list">
-        <section
-          v-for="row in requestPriceRows(m)"
-          :key="row.key"
-          class="price-row"
-          data-price-kind="request"
-        >
-          <div class="price-main">
-            <span class="price-label">{{ row.label }}</span>
-            <strong class="paid-price">
-              {{ row.paid }}<span v-if="row.paid !== '-'" class="price-unit">{{ perUnitSuffix(m) }}</span>
-            </strong>
-          </div>
-          <p class="price-meta">
-            {{ t('modelPlaza.table.originalPrice') }}
-            <span class="font-mono font-semibold text-gray-700 dark:text-dark-200">
-              {{ row.original }}<template v-if="row.original !== '-'">{{ perUnitSuffix(m) }}</template>
-            </span>
-            <span aria-hidden="true">·</span>
-            {{ t('modelPlaza.table.rate') }}
-            <span class="font-mono font-semibold text-gray-700 dark:text-dark-200">{{ formatRate(requestRate(m)) }}x</span>
-          </p>
-        </section>
+      <div v-else class="px-4 pb-1">
+        <table class="price-table" :aria-label="m.name">
+          <thead>
+            <tr>
+              <th scope="col" class="text-left">{{ priceUnit(m) }}</th>
+              <th scope="col" class="text-right">{{ t('modelPlaza.table.originalPrice') }}</th>
+              <th scope="col" class="text-right">{{ t('modelPlaza.table.paidPrice') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in priceRows(m)" :key="row.key" class="price-row" :data-price-kind="row.kind">
+              <th scope="row" class="text-left font-medium">{{ row.label }}</th>
+              <td class="base-price">{{ row.original }}</td>
+              <td class="paid-price">{{ row.paid }}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
       <PlazaTokenPricingDetails
         v-if="m.pricing && billingMode(m) === BILLING_MODE_TOKEN"
@@ -119,7 +97,7 @@ import Icon from '@/components/icons/Icon.vue'
 import PlazaTokenPricingDetails from './PlazaTokenPricingDetails.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { formatScaled } from '@/utils/pricing'
-import { platformAccentColor, platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
+import { platformAccentColor, platformBadgeLightClass, platformDiscountClass, platformLabel } from '@/utils/platformColors'
 import {
   BILLING_MODE_TOKEN,
   BILLING_MODE_IMAGE,
@@ -183,39 +161,6 @@ function formatRate(rate: number): string {
   return String(Math.round(rate * 1000) / 1000)
 }
 
-function paidPerMillion(value: number | null | undefined): string {
-  if (value == null) return '-'
-  return formatScaled(value * effectiveRate.value, PER_MILLION, MIN_DECIMALS)
-}
-
-function originalPerMillion(value: number | null | undefined): string {
-  if (value == null) return '-'
-  return formatScaled(value, PER_MILLION, MIN_DECIMALS)
-}
-
-function tokenPriceRows(model: PlazaModel) {
-  return [
-    {
-      kind: 'input',
-      label: t('modelPlaza.table.input'),
-      paid: paidPerMillion(model.pricing?.input_price),
-      original: originalPerMillion(model.pricing?.input_price)
-    },
-    {
-      kind: 'output',
-      label: t('modelPlaza.table.output'),
-      paid: paidPerMillion(model.pricing?.output_price),
-      original: originalPerMillion(model.pricing?.output_price)
-    },
-    {
-      kind: 'cache-read',
-      label: t('modelPlaza.table.cacheRead'),
-      paid: paidPerMillion(model.pricing?.cache_read_price),
-      original: originalPerMillion(model.pricing?.cache_read_price)
-    }
-  ]
-}
-
 function usesIndependentImageRate(model: PlazaModel): boolean {
   return billingMode(model) === BILLING_MODE_IMAGE && props.imageRateIndependent === true
 }
@@ -231,44 +176,41 @@ function rateForModel(model: PlazaModel): number {
   return billingMode(model) === BILLING_MODE_TOKEN ? effectiveRate.value : requestRate(model)
 }
 
-function paidRequestPrice(model: PlazaModel, value: number | null | undefined): string {
-  if (value == null) return '-'
-  return formatScaled(value * requestRate(model), 1, MIN_DECIMALS)
-}
-
-function originalRequestPrice(value: number | null | undefined): string {
-  if (value == null) return '-'
-  return formatScaled(value, 1, MIN_DECIMALS)
-}
-
-function billingModeLabel(model: PlazaModel): string {
-  return billingMode(model) === BILLING_MODE_IMAGE
-    ? t('modelPlaza.table.perImage')
-    : t('modelPlaza.table.perRequest')
-}
-
-function requestPriceRows(model: PlazaModel) {
-  const intervals = (model.pricing?.intervals ?? []).filter((interval) => interval.per_request_price != null)
-  if (intervals.length > 0) {
-    return intervals.map((interval, index) => ({
-      key: `${index}:${interval.tier_label}`,
-      label: interval.tier_label || billingModeLabel(model),
-      paid: paidRequestPrice(model, interval.per_request_price),
-      original: originalRequestPrice(interval.per_request_price)
-    }))
-  }
-  return [{
-    key: 'base',
-    label: billingModeLabel(model),
-    paid: paidRequestPrice(model, model.pricing?.per_request_price),
-    original: originalRequestPrice(model.pricing?.per_request_price)
-  }]
-}
-
-function perUnitSuffix(model: PlazaModel): string {
+function priceUnit(model: PlazaModel): string {
+  if (billingMode(model) === BILLING_MODE_TOKEN) return t('modelPlaza.table.unitPerMillion')
   return billingMode(model) === BILLING_MODE_IMAGE
     ? t('modelPlaza.table.perUnitImage')
     : t('modelPlaza.table.perUnitRequest')
+}
+
+function priceRows(model: PlazaModel) {
+  const { pricing } = model
+  if (!pricing) return []
+
+  const mode = billingMode(model)
+  const scale = mode === BILLING_MODE_TOKEN ? PER_MILLION : 1
+  const rate = rateForModel(model)
+  const row = (kind: string, label: string, price: number | null, key = kind) => ({
+    key,
+    kind,
+    label,
+    original: formatScaled(price, scale, MIN_DECIMALS),
+    paid: formatScaled(price == null ? null : price * rate, scale, MIN_DECIMALS)
+  })
+  if (mode === BILLING_MODE_TOKEN) {
+    return [
+      row('input', t('modelPlaza.table.input'), pricing.input_price),
+      row('output', t('modelPlaza.table.output'), pricing.output_price),
+      row('cache-read', t('modelPlaza.table.cacheRead'), pricing.cache_read_price)
+    ]
+  }
+
+  const label = mode === BILLING_MODE_IMAGE ? t('modelPlaza.table.perImage') : t('modelPlaza.table.perRequest')
+  const intervals = (pricing.intervals ?? []).filter(interval => interval.per_request_price != null)
+  if (!intervals.length) return [row('request', label, pricing.per_request_price)]
+  return intervals.map((interval, index) =>
+    row('request', interval.tier_label || label, interval.per_request_price, `${index}:${interval.tier_label}`)
+  )
 }
 </script>
 
@@ -276,13 +218,14 @@ function perUnitSuffix(model: PlazaModel): string {
 .model-card-grid {
   display: grid;
   align-items: start;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 0.875rem;
   width: 100%;
 }
 
 .model-card {
-  @apply min-w-0 overflow-hidden rounded-lg border border-gray-300 bg-white shadow-sm transition-colors dark:border-dark-600 dark:bg-dark-900;
+  @apply min-w-0 overflow-hidden rounded-xl border border-gray-300 bg-white transition-colors dark:border-dark-500 dark:bg-dark-900;
+  overflow-wrap: anywhere;
 }
 
 .model-card:hover {
@@ -290,41 +233,39 @@ function perUnitSuffix(model: PlazaModel): string {
 }
 
 .model-card-head {
-  @apply flex min-h-[4.75rem] items-center justify-between gap-4 border-b border-gray-200 bg-gray-50 px-5 py-4 dark:border-dark-600 dark:bg-dark-800;
+  @apply flex min-h-14 items-center justify-between gap-2 border-b border-gray-100 px-4 py-3 dark:border-dark-700;
 }
 
 .model-rate {
-  @apply inline-flex h-10 shrink-0 items-center rounded-md border bg-white px-3 font-mono text-sm font-bold dark:bg-dark-900;
-  border-color: color-mix(in srgb, var(--plaza-accent) 70%, #d1d5db);
-  color: var(--plaza-accent);
+  @apply max-w-[35%] shrink-0 rounded-md px-2 py-1 font-mono text-xs font-semibold;
 }
 
-.price-list {
-  @apply divide-y divide-dashed divide-gray-300 px-5 dark:divide-dark-600;
+.price-table {
+  @apply w-full table-fixed text-right text-[13px] text-gray-700 dark:text-dark-100;
 }
 
-.price-row {
-  @apply py-4;
+.price-table thead th {
+  @apply pb-1 pt-3 text-xs font-medium leading-4 text-gray-600 dark:text-dark-200;
 }
 
-.price-main {
-  @apply flex min-h-8 items-baseline justify-between gap-4;
+.price-table td {
+  @apply pl-1 font-mono;
 }
 
-.price-label {
-  @apply text-xs font-bold uppercase text-gray-600 dark:text-dark-200;
+.price-row th,
+.price-row td {
+  @apply py-2 leading-5;
+}
+
+.price-row + .price-row {
+  @apply border-t border-gray-100 dark:border-dark-700;
 }
 
 .paid-price {
-  @apply whitespace-nowrap font-mono text-xl font-bold;
-  color: var(--plaza-accent);
+  @apply text-[15px] font-bold text-gray-950 dark:text-white;
 }
 
-.price-unit {
-  @apply ml-0.5 text-sm font-semibold;
-}
-
-.price-meta {
-  @apply mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-500 dark:text-dark-300;
+.pricing-unavailable {
+  @apply px-5 py-6 text-center text-sm text-gray-600 dark:text-dark-100;
 }
 </style>

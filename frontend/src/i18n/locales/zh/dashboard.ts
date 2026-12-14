@@ -666,33 +666,29 @@ export default {
   // Model Plaza (public group/model pricing showcase)
   modelPlaza: {
     title: '模型广场',
-    description: '按分组浏览可用模型与价格',
-    catalogKicker: '公开目录 / 实时价格',
     loading: '加载中...',
     empty: '暂无可展示的分组',
     loadFailed: '加载模型广场失败',
+    retry: '重新加载',
     noSearchResult: '没有匹配的模型',
+    results: '搜索结果 · {models} 个模型 · {groups} 个分组',
     anonymousHint: '登录后可查看你的专属分组与专属倍率',
     summary: {
       label: '目录概览',
-      groups: '公开分组',
-      groupsNote: '当前可浏览的价格目录',
-      models: '可用模型',
-      modelsNote: '来自分组与渠道配置',
-      current: '当前分组模型',
-      currentNote: '切换分组后自动更新',
-      platforms: '接入平台',
-      platformsNote: '当前目录覆盖的平台'
+      groups: '分组',
+      models: '模型',
+      platforms: '平台'
     },
     filters: {
-      catalogLabel: '平台 / 分组',
-      catalogMeta: '{platforms} 个平台 · {groups} 个分组',
-      platformLabel: '平台',
-      groupLabel: '分组',
-      rateLabel: '倍率',
-      modelLabel: '模型',
-      searchPlaceholder: '搜索模型名称',
-      all: '全部'
+      catalogLabel: '搜索与筛选',
+      groupLabel: '选择分组',
+      rateLabel: '分组倍率',
+      searchPlaceholder: '跨分组搜索模型名称',
+      clearSearch: '清空搜索',
+      allMatches: '全部匹配分组',
+      allRates: '全部倍率',
+      showAllRates: '查看其他倍率的结果',
+      reset: '重置筛选'
     },
     badges: {
       exclusive: '专属分组',
@@ -701,7 +697,7 @@ export default {
     detail: {
       noModels: '该分组暂未配置模型',
       noPricing: '未配置定价',
-      modelCount: '共 {count} 个模型 · 当前目录价格',
+      modelCount: '{count} 个模型',
       peakNote: '高峰时段 Token 计费 · {window}',
       longContextDisabledNote: '该分组未启用长上下文阶梯计费，超阈值请求仍按基础档计费。'
     },
@@ -735,14 +731,13 @@ export default {
       timePricingRowHintPeak: '；本行价格未含高峰倍率，与高峰时段 {window} 重叠的部分实付再乘 ×{multiplier}',
       timePricingWeekdays: '工作日',
       timePricingRateHint: '生效倍率 {rate} × 时段倍率 {multiplier}',
-      paidPrice: '实付价格(折后)',
+      paidPrice: '实付价',
       officialPrice: '官方价格',
-      originalPrice: '原价',
+      originalPrice: '基准价',
       rate: '倍率',
       unitPerMillion: '$ / 1M token',
-      unitPerMillionShort: '/M',
-      perUnitRequest: '/ 次',
-      perUnitImage: '/ 张',
+      perUnitRequest: '$ / 次',
+      perUnitImage: '$ / 张',
       perRequest: '按次计费',
       perImage: '按图片计费'
     },

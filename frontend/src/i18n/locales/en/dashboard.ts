@@ -661,33 +661,29 @@ export default {
   // Model Plaza (public group/model pricing showcase)
   modelPlaza: {
     title: 'Model Plaza',
-    description: 'Browse available models and pricing by group',
-    catalogKicker: 'Public catalog / live pricing',
     loading: 'Loading...',
     empty: 'No groups to display',
     loadFailed: 'Failed to load model plaza',
+    retry: 'Reload',
     noSearchResult: 'No matching models',
+    results: 'Matches · Models ({models}) · Groups ({groups})',
     anonymousHint: 'Sign in to see your exclusive groups and personal rates',
     summary: {
       label: 'Catalog overview',
-      groups: 'Public groups',
-      groupsNote: 'Pricing catalogs available now',
-      models: 'Available models',
-      modelsNote: 'From group and channel settings',
-      current: 'Models in this group',
-      currentNote: 'Updates when the group changes',
-      platforms: 'Platforms',
-      platformsNote: 'Platforms covered by this catalog'
+      groups: 'Groups',
+      models: 'Models',
+      platforms: 'Platforms'
     },
     filters: {
-      catalogLabel: 'Platforms / groups',
-      catalogMeta: '{platforms} platforms · {groups} groups',
-      platformLabel: 'Platform',
-      groupLabel: 'Group',
-      rateLabel: 'Rate',
-      modelLabel: 'Model',
-      searchPlaceholder: 'Search models',
-      all: 'All'
+      catalogLabel: 'Search and filters',
+      groupLabel: 'Select group',
+      rateLabel: 'Group rate',
+      searchPlaceholder: 'Search models across groups',
+      clearSearch: 'Clear search',
+      allMatches: 'All matching groups',
+      allRates: 'All rates',
+      showAllRates: 'Show results at other rates',
+      reset: 'Reset filters'
     },
     badges: {
       exclusive: 'Exclusive',
@@ -696,7 +692,7 @@ export default {
     detail: {
       noModels: 'No models configured for this group',
       noPricing: 'Pricing not configured',
-      modelCount: '{count} models · current catalog pricing',
+      modelCount: '1 model | {count} models',
       peakNote: 'Peak token pricing · {window}',
       longContextDisabledNote: 'This group uses the base rate for all context lengths.'
     },
@@ -731,14 +727,13 @@ export default {
         '; prices in this row exclude the peak-hour rate — where this period overlaps the peak hours {window}, the overlapping portion is additionally multiplied by ×{multiplier}',
       timePricingWeekdays: 'Weekdays',
       timePricingRateHint: 'Effective rate {rate} × period multiplier {multiplier}',
-      paidPrice: 'Your Price (Discounted)',
+      paidPrice: 'Your price',
       officialPrice: 'Official Price',
-      originalPrice: 'Original',
+      originalPrice: 'Base',
       rate: 'Rate',
       unitPerMillion: '$ / 1M tokens',
-      unitPerMillionShort: '/M',
-      perUnitRequest: '/ request',
-      perUnitImage: '/ image',
+      perUnitRequest: '$ / request',
+      perUnitImage: '$ / image',
       perRequest: 'Per request',
       perImage: 'Per image'
     },

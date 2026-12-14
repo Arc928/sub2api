@@ -58,6 +58,16 @@ function mountTable(
 }
 
 describe('PlazaModelPricingTable compact cards', () => {
+  it('shows an explicit unavailable state when pricing is missing', () => {
+    const card = mountTable([{ name: 'unpriced-model', platform: 'openai', pricing: null, official_pricing: null }])
+      .get('[data-testid="model-price-card"]')
+
+    expect(card.get('.pricing-unavailable').text()).toBe('modelPlaza.detail.noPricing')
+    expect(card.find('table').exists()).toBe(false)
+    expect(card.find('.model-rate').exists()).toBe(false)
+    expect(card.find('button[aria-label="modelPlaza.table.copyModelId"]').exists()).toBe(true)
+  })
+
   it('copies the exact model ID from the clicked pricing card', async () => {
     const model = tokenModel({ name: 'provider/Model-v2' })
     const wrapper = mountTable([tokenModel(), model])
@@ -92,9 +102,10 @@ describe('PlazaModelPricingTable compact cards', () => {
     })
     try {
       const card = wrapper.get('[data-testid="model-price-card"]')
-      expect(card.get('.paid-price').text()).toContain(`$${(2 * tc.expected).toFixed(2)}`)
+      expect(card.get('thead th').text()).toBe('modelPlaza.table.perUnitRequest')
+      expect(card.get('.base-price').text()).toBe('$2.00')
+      expect(card.get('.paid-price').text()).toBe(`$${(2 * tc.expected).toFixed(2)}`)
       expect(card.get('.model-rate').text()).toBe(`${tc.expected}x`)
-      expect(card.get('.price-meta').text()).toContain(`${tc.expected}x`)
     } finally {
       wrapper.unmount()
     }
@@ -125,38 +136,55 @@ describe('PlazaModelPricingTable compact cards', () => {
     const card = mountTable([tokenModel()], 0.09).get('[data-testid="model-price-card"]')
     const rows = card.findAll('.price-row')
 
-    expect(rows).toHaveLength(3)
+    expect(card.findAll('thead th[scope="col"]').map(cell => cell.text())).toEqual([
+      'modelPlaza.table.unitPerMillion',
+      'modelPlaza.table.originalPrice',
+      'modelPlaza.table.paidPrice'
+    ])
     expect(rows.map((row) => row.attributes('data-price-kind'))).toEqual([
       'input',
       'output',
       'cache-read'
     ])
-    expect(card.text()).toContain('$0.45')
-    expect(card.text()).toContain('$2.70')
-    expect(card.text()).toContain('$0.045')
-    expect(card.text()).toContain('$5.00')
-    expect(card.text()).toContain('$30.00')
-    expect(card.text()).toContain('$0.50')
+    expect(rows.map(row => row.findAll('th[scope="row"], td').map(cell => cell.text()))).toEqual([
+      ['modelPlaza.table.input', '$5.00', '$0.45'],
+      ['modelPlaza.table.output', '$30.00', '$2.70'],
+      ['modelPlaza.table.cacheRead', '$0.50', '$0.045']
+    ])
     expect(card.text()).not.toContain('$6.25')
     expect(card.text()).not.toContain('$12.50')
   })
 
-  it('uses the personal rate for the badge, paid prices, and metadata', () => {
+  it('applies the personal rate and shows it only in the card header', () => {
     const card = mountTable([tokenModel()], 1, 0.8).get('[data-testid="model-price-card"]')
 
-    expect(card.get('.model-rate').text()).toBe('0.8x')
-    expect(card.get('[data-price-kind="input"] .paid-price').text()).toContain('$4.00')
-    expect(card.get('[data-price-kind="input"] .price-meta').text()).toContain('0.8x')
-    expect(card.find('.line-through').exists()).toBe(false)
+    expect(card.get('header .model-rate').text()).toBe('0.8x')
+    expect(card.get('table').text()).not.toContain('0.8x')
+    expect(card.get('[data-price-kind="input"] .base-price').text()).toBe('$5.00')
+    expect(card.get('[data-price-kind="input"] .paid-price').text()).toBe('$4.00')
+  })
+
+  it('distinguishes unavailable, zero and high-precision prices', () => {
+    const model = tokenModel()
+    model.pricing!.input_price = null
+    model.pricing!.output_price = 0
+    model.pricing!.cache_read_price = 1.23456789e-8
+    const card = mountTable([model], 2).get('[data-testid="model-price-card"]')
+    expect(card.findAll('.base-price').map(cell => cell.text())).toEqual(['-', '$0.00', '$0.0123456789'])
+    expect(card.findAll('.paid-price').map(cell => cell.text())).toEqual(['-', '$0.00', '$0.0246913578'])
   })
 
   it('shows configured reasoning multipliers in level order', () => {
     const model = tokenModel({ name: 'gpt-6.3-astra' })
-    model.pricing!.reasoning_effort_multipliers = { persistent: 5, ultra: 4, max: 3, none: 0.5, high: 1.5 }
+    model.pricing!.reasoning_effort_multipliers = {
+      max: 3, xhigh: 2, high: 1.5, medium: 1, low: 0.8, minimal: 0.7, none: 0.5
+    }
     const card = mountTable([model]).get('[data-testid="model-price-card"]')
     const badges = card.findAll('[data-reasoning-effort]')
 
-    expect(badges.map(badge => badge.attributes('data-reasoning-effort'))).toEqual(['none', 'high', 'max', 'ultra', 'persistent'])
+    expect(badges.map(badge => badge.attributes('data-reasoning-effort'))).toEqual([
+      'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'
+    ])
     expect(badges.every(badge => badge.attributes('title') === 'modelPlaza.table.reasoningMultiplierHint')).toBe(true)
     expect(card.text()).toContain('modelPlaza.table.reasoningMultiplierBadge')
   })
@@ -168,7 +196,7 @@ describe('PlazaModelPricingTable compact cards', () => {
 
   it('omits invalid or unsupported reasoning multipliers', () => {
     const model = tokenModel()
-    model.pricing!.reasoning_effort_multipliers = { max: 0, high: Infinity, unknown: 2, low: 1 }
+    model.pricing!.reasoning_effort_multipliers = { max: 0, high: Infinity, unknown: 2, low: 1, ultra: 4, persistent: 5 }
     const badges = mountTable([model]).findAll('[data-reasoning-effort]')
     expect(badges.map(badge => badge.attributes('data-reasoning-effort'))).toEqual(['low'])
   })
@@ -303,8 +331,9 @@ describe('PlazaModelPricingTable compact cards', () => {
     const card = mountTable([model], 0.5).get('[data-testid="model-price-card"]')
 
     expect(card.findAll('.price-row')).toHaveLength(1)
-    expect(card.get('.paid-price').text()).toContain('$0.02')
-    expect(card.get('.price-meta').text()).toContain('$0.04')
+    expect(card.get('thead th').text()).toBe('modelPlaza.table.perUnitRequest')
+    expect(card.get('.paid-price').text()).toBe('$0.02')
+    expect(card.get('.base-price').text()).toBe('$0.04')
     expect(card.get('.model-rate').text()).toBe('0.5x')
   })
 
@@ -327,6 +356,7 @@ describe('PlazaModelPricingTable compact cards', () => {
       imageRateMultiplier: 1
     }).get('[data-testid="model-price-card"]')
 
+    expect(card.get('thead th').text()).toBe('modelPlaza.table.perUnitImage')
     expect(card.findAll('.price-row')).toHaveLength(2)
     expect(card.text()).toContain('1K')
     expect(card.text()).toContain('2K')
