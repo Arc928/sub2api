@@ -1,66 +1,49 @@
 <template>
-  <div v-if="badges.length" class="border-t border-hairline bg-surface-soft/60 text-xs text-gray-600 dark:border-dark-600 dark:bg-dark-800 dark:text-dark-200">
-    <button
-      type="button"
-      class="flex w-full flex-wrap items-center gap-1.5 px-4 py-3 text-left focus-visible:!-outline-offset-2"
-      :aria-expanded="expanded"
-      :aria-controls="panelId"
-      @click="expanded = !expanded"
-    >
-      <span class="sr-only">{{ model.name }}</span>
-      <span v-for="badge in badges" :key="badge" class="rounded-full bg-surface-card px-2 py-1 text-gray-700 dark:bg-dark-700 dark:text-dark-100">
+  <div v-if="badges.length" class="space-y-3 text-xs leading-relaxed">
+    <div class="flex flex-wrap gap-1.5">
+      <span v-for="badge in badges" :key="badge" class="rounded-full bg-surface-card px-2 py-1 dark:bg-dark-700">
         {{ badge }}
       </span>
-      <span class="ml-auto inline-flex items-center gap-1 font-medium text-gray-900 dark:text-gray-100">
-        {{ t('modelPlaza.table.details') }}
-        <Icon name="chevronDown" size="xs" :class="{ 'rotate-180': expanded }" aria-hidden="true" />
-      </span>
-    </button>
-
-    <div :id="panelId" :hidden="!expanded">
-      <div v-if="expanded" class="space-y-3 px-4 pb-4 leading-relaxed">
-        <p v-if="intervals.length">
-          {{ t(model.long_context_basis === 'marginal' ? 'modelPlaza.table.tierHintMarginal' : 'modelPlaza.table.tierHint') }}
-        </p>
-        <label v-if="periods.length" class="block">
-          {{ t('modelPlaza.table.previewPeriod') }} · {{ model.time_pricing?.timezone }}
-          <span v-if="model.time_pricing?.weekdays_only"> · {{ t('modelPlaza.table.timePricingWeekdays') }}</span>
-          <select v-model="periodIndex" class="input mt-1 w-full !py-1.5 !text-xs">
-            <option :value="-1">{{ t('modelPlaza.table.standardPeriod') }}</option>
-            <option v-for="(period, index) in periods" :key="period.start_time" :value="index">
-              {{ clock(period.start_time) }}–{{ clock(period.end_time) }} ×{{ period.multiplier }}
-            </option>
-          </select>
-        </label>
-        <label v-if="hasPeak" class="flex items-start gap-2">
-          <input v-model="includePeak" type="checkbox" class="mt-0.5" />
-          <span>{{ t('modelPlaza.table.previewPeak') }} · {{ peakWindow }}</span>
-        </label>
-        <p v-if="periods.length && hasPeak">{{ t('modelPlaza.table.peakOverlap') }}</p>
-        <p class="flex flex-wrap items-center justify-between gap-1 font-semibold" aria-live="polite">
-          <span>{{ t('modelPlaza.table.unitPerMillion') }}</span>
-          <span>{{ t('modelPlaza.table.rate') }} ×{{ Number(previewRate.toPrecision(10)) }}</span>
-        </p>
-        <div v-for="tier in tiers" :key="tier.min" class="border-t border-gray-200 pt-2 dark:border-dark-600">
-          <p v-if="tier.label" class="mb-1 break-words font-semibold text-gray-900 dark:text-gray-100">{{ tier.label }}</p>
-          <dl class="space-y-1 tabular-nums">
-            <div v-for="row in tier.rows" :key="row.field" class="flex flex-wrap justify-between gap-1">
-              <dt>{{ row.label }}</dt>
-              <dd class="font-semibold text-ink dark:text-on-dark">{{ row.price }}</dd>
-            </div>
-          </dl>
+    </div>
+    <p v-if="intervals.length">
+      {{ t(model.long_context_basis === 'marginal' ? 'modelPlaza.table.tierHintMarginal' : 'modelPlaza.table.tierHint') }}
+    </p>
+    <label v-if="periods.length" class="block">
+      {{ t('modelPlaza.table.previewPeriod') }} · {{ model.time_pricing?.timezone }}
+      <span v-if="model.time_pricing?.weekdays_only"> · {{ t('modelPlaza.table.timePricingWeekdays') }}</span>
+      <select v-model="periodIndex" class="input mt-1 w-full !py-1.5 !text-xs">
+        <option :value="-1">{{ t('modelPlaza.table.standardPeriod') }}</option>
+        <option v-for="(period, index) in periods" :key="period.start_time" :value="index">
+          {{ clock(period.start_time) }}–{{ clock(period.end_time) }} ×{{ period.multiplier }}
+        </option>
+      </select>
+    </label>
+    <label v-if="hasPeak" class="flex items-start gap-2">
+      <input v-model="includePeak" type="checkbox" class="mt-0.5" />
+      <span>{{ t('modelPlaza.table.previewPeak') }} · {{ peakWindow }}</span>
+    </label>
+    <p v-if="periods.length && hasPeak">{{ t('modelPlaza.table.peakOverlap') }}</p>
+    <p class="flex flex-wrap items-center justify-between gap-1 font-semibold" aria-live="polite">
+      <span>{{ t('modelPlaza.table.unitPerMillion') }}</span>
+      <span>{{ t('modelPlaza.table.rate') }} ×{{ Number(previewRate.toPrecision(10)) }}</span>
+    </p>
+    <div v-for="tier in tiers" :key="tier.min" class="border-t border-gray-200 pt-2 dark:border-dark-600">
+      <p v-if="tier.label" class="mb-1 break-words font-semibold text-gray-900 dark:text-gray-100">{{ tier.label }}</p>
+      <dl class="space-y-1 tabular-nums">
+        <div v-for="row in tier.rows" :key="row.field" class="flex flex-wrap justify-between gap-1">
+          <dt>{{ row.label }}</dt>
+          <dd class="font-semibold text-ink dark:text-on-dark">{{ row.price }}</dd>
         </div>
-      </div>
+      </dl>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UserPricingInterval, UserSupportedModelPricing } from '@/api/channels'
 import type { PlazaModel } from '@/api/modelPlaza'
-import Icon from '@/components/icons/Icon.vue'
 import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
 
 const props = defineProps<{
@@ -72,8 +55,6 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const panelId = useId()
-const expanded = ref(false)
 const periodIndex = ref(-1)
 const includePeak = ref(false)
 const intervals = computed(() => props.pricing.intervals ?? [])

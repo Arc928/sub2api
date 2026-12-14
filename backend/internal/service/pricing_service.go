@@ -260,6 +260,7 @@ type tokenPriceOverrides struct {
 type LiteLLMModelPricing struct {
 	CacheCreationInputTokenCostExplicit bool `json:"-"`
 	priceOverrides                      tokenPriceOverrides
+	plazaMetadata                       *PlazaModelMetadata
 	InputCostPerToken                   float64 `json:"input_cost_per_token"`
 	InputCostPerTokenPriority           float64 `json:"input_cost_per_token_priority"`
 	OutputCostPerToken                  float64 `json:"output_cost_per_token"`
@@ -745,6 +746,7 @@ func (s *PricingService) parsePricingData(body []byte) (map[string]*LiteLLMModel
 
 		pricing := &LiteLLMModelPricing{
 			priceOverrides:        priceOverrides[modelName],
+			plazaMetadata:         parsePlazaModelMetadata(rawEntry),
 			LiteLLMProvider:       entry.LiteLLMProvider,
 			Mode:                  entry.Mode,
 			SupportsPromptCaching: entry.SupportsPromptCaching,

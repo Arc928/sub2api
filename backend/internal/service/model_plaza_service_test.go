@@ -57,6 +57,46 @@ func TestListPlazaGroups_GroupCentricAggregation(t *testing.T) {
 	require.Equal(t, "claude-sonnet", out[0].Models[1].Name)
 }
 
+func TestListPlazaGroups_CatalogMetadata(t *testing.T) {
+	pricing := &PricingService{}
+	data, err := pricing.parsePricingData([]byte(`{
+		"gpt-example": {
+			"input_cost_per_token": 0.000002, "context_window": 1050000,
+			"max_input_tokens": 922000, "max_output_tokens": 128000,
+			"supported_endpoints": ["/v1/responses", "/v1/batch", "/v1/responses",
+				"/v1/embeddings", "https://example.org/private", "/v1/chat/completions?key=private"],
+			"supports_reasoning": true, "supports_function_calling": false,
+			"supported_modalities": ["text", "image"]
+		},
+		"gpt-bad": {"input_cost_per_token": 0.000003, "max_input_tokens": "invalid"},
+		"gpt-empty": {"input_cost_per_token": 0.000004, "max_input_tokens": -1,
+			"long_context_input_token_threshold": 272000, "supported_endpoints": ["/v1/batch"]}
+	}`))
+	require.NoError(t, err)
+	pricing.pricingData = data
+	require.Equal(t, 0.000003, pricing.GetIdentifiedModelPricing("gpt-bad").InputCostPerToken)
+	ch := plazaPricedChannel(1, "ch", []int64{10}, PlatformOpenAI, "gpt-example", "gpt-bad", "gpt-empty", "gpt-unknown")
+	svc := newPlazaService([]Channel{ch}, []Group{{ID: 10, Platform: PlatformOpenAI}}, pricing)
+	groups, err := svc.ListGroups(context.Background())
+	require.NoError(t, err)
+	require.Len(t, groups, 1)
+	require.Len(t, groups[0].Models, 4)
+	for _, model := range groups[0].Models {
+		if model.Name != "gpt-example" {
+			require.Nil(t, model.Metadata, model.Name)
+			continue
+		}
+		require.Equal(t, &PlazaModelMetadata{
+			ContextWindow: 1050000, MaxInputTokens: 922000, MaxOutputTokens: 128000,
+			SupportedEndpoints: []string{"/v1/responses", "/v1/embeddings"},
+			SupportsReasoning:  new(true), SupportsVision: new(true), SupportsFunctionCalling: new(false),
+		}, model.Metadata)
+	}
+	// 切换平台只裁剪当前展示的端点，原始目录保持不变。
+	require.Equal(t, []string{"/v1/responses"}, pricing.plazaModelMetadata("gpt-example", PlatformAnthropic).SupportedEndpoints)
+	require.Equal(t, []string{"/v1/responses", "/v1/embeddings"}, pricing.plazaModelMetadata("gpt-example", PlatformOpenAI).SupportedEndpoints)
+}
+
 func TestListPlazaGroups_Fable51HasNoImplicitReasoningMultiplier(t *testing.T) {
 	ch := plazaPricedChannel(1, "ch", []int64{10}, "anthropic", "claude-fable-5-1")
 	svc := newPlazaService([]Channel{ch}, []Group{{ID: 10, Platform: "anthropic"}}, nil)

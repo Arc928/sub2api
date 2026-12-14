@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, type DOMWrapper } from '@vue/test-utils'
 import PlazaModelPricingTable from '../PlazaModelPricingTable.vue'
 import type { PlazaModel } from '@/api/modelPlaza'
 
@@ -57,12 +57,53 @@ function mountTable(
   })
 }
 
+async function openDetails(card: Pick<DOMWrapper<Element>, 'get'>) {
+  const button = card.get('button[aria-expanded="false"]')
+  await button.trigger('click')
+  expect(button.attributes('aria-expanded')).toBe('true')
+  return card.get(`[id="${button.attributes('aria-controls')}"]`)
+}
+
 describe('PlazaModelPricingTable compact cards', () => {
-  it('shows an explicit unavailable state when pricing is missing', () => {
+  it('displays only known model capabilities, group and public endpoints', async () => {
+    const model = tokenModel({
+      metadata: {
+        max_input_tokens: 200000, max_output_tokens: 64000,
+        supports_reasoning: true, supports_vision: false,
+        supported_endpoints: ['/v1/messages', '/v1/responses']
+      }
+    })
+    const wrapper = mountTable([model], 1, null, { groupName: 'Team' })
+    expect(wrapper.text()).toContain('200K')
+    expect(wrapper.text()).toContain('modelPlaza.card.reasoning')
+    expect(wrapper.text()).not.toContain('modelPlaza.card.vision')
+    expect(wrapper.get('.model-routing').text()).toContain('Team')
+    expect(wrapper.get('.model-routing').text()).toContain('/v1/messages')
+    expect(wrapper.get('.model-routing').text()).toContain('+1')
+    expect(wrapper.findAll('[data-state="unknown"]')).toHaveLength(24)
+    const details = await openDetails(wrapper.get('article'))
+    expect(details.text()).toContain('/v1/messages, /v1/responses')
+  })
+
+  it('respects hidden throughput and distinguishes partial health coverage', () => {
+    const monitorStats = () => ({
+      successRate: '97.5%', latency: '2.4s', throughput: null,
+      buckets: ['healthy', 'degraded', 'down']
+    })
+    const card = mountTable([tokenModel()], 1, null, { groupId: 2, monitorStats }).get('article')
+    expect(card.get('footer').text()).toContain('2.4s')
+    expect(card.get('footer').text()).not.toContain('modelPlaza.card.throughput')
+    expect(card.findAll('[data-state="unknown"]')).toHaveLength(21)
+    expect(card.findAll('[data-state="down"]')).toHaveLength(1)
+  })
+
+  it('shows an explicit unavailable state when pricing is missing', async () => {
     const card = mountTable([{ name: 'unpriced-model', platform: 'openai', pricing: null, official_pricing: null }])
       .get('[data-testid="model-price-card"]')
 
     expect(card.get('.pricing-unavailable').text()).toBe('modelPlaza.detail.noPricing')
+    expect(card.find('.summary-price').exists()).toBe(false)
+    await openDetails(card)
     expect(card.find('table').exists()).toBe(false)
     expect(card.find('.model-rate').exists()).toBe(false)
     expect(card.find('button[aria-label="modelPlaza.table.copyModelId"]').exists()).toBe(true)
@@ -90,7 +131,7 @@ describe('PlazaModelPricingTable compact cards', () => {
     { enabled: true, multiplier: null, userRate: 0.05, expected: 1 },
     { enabled: false, multiplier: 1, userRate: 0.05, expected: 0.05 },
     { enabled: false, multiplier: 1, userRate: null, expected: 0.15 }
-  ])('uses the video billing multiplier $expected when independent=$enabled', (tc) => {
+  ])('uses the video billing multiplier $expected when independent=$enabled', async (tc) => {
     const model = tokenModel({ name: 'video-test', official_pricing: null })
     model.pricing!.billing_mode = 'video'
     model.pricing!.per_request_price = 2
@@ -102,6 +143,8 @@ describe('PlazaModelPricingTable compact cards', () => {
     })
     try {
       const card = wrapper.get('[data-testid="model-price-card"]')
+      expect(card.get('.summary-price').text()).toBe(`$${2 * tc.expected}`)
+      await openDetails(card)
       expect(card.get('thead th').text()).toBe('modelPlaza.table.perUnitRequest')
       expect(card.get('.base-price').text()).toBe('$2.00')
       expect(card.get('.paid-price').text()).toBe(`$${(2 * tc.expected).toFixed(2)}`)
@@ -111,7 +154,7 @@ describe('PlazaModelPricingTable compact cards', () => {
     }
   })
 
-  it('applies video independent rates to resolution tiers', () => {
+  it('applies video independent rates to resolution tiers', async () => {
     const model = tokenModel({ name: 'video-tier-test', official_pricing: null })
     model.pricing!.billing_mode = 'video'
     model.pricing!.intervals = [{
@@ -124,6 +167,8 @@ describe('PlazaModelPricingTable compact cards', () => {
     })
     try {
       const card = wrapper.get('[data-testid="model-price-card"]')
+      expect(card.get('.summary-price').text()).toBe('$1')
+      await openDetails(card)
       expect(card.text()).toContain('720p')
       expect(card.get('.paid-price').text()).toContain('$1.00')
       expect(card.get('.model-rate').text()).toBe('0.5x')
@@ -132,9 +177,19 @@ describe('PlazaModelPricingTable compact cards', () => {
     }
   })
 
-  it('shows only input, output, and cache read for token models', () => {
+  it('summarizes token prices in one strip and expands the base and paid price table', async () => {
     const card = mountTable([tokenModel()], 0.09).get('[data-testid="model-price-card"]')
-    const rows = card.findAll('.price-row')
+    const items = card.get('.price-summary').findAll('.price-item[data-price-kind]')
+    expect(items.map(item => [item.attributes('data-price-kind'), item.get('.summary-price').text()])).toEqual([
+      ['input', '$0.45'],
+      ['output', '$2.7'],
+      ['cache-read', '$0.045']
+    ])
+    expect(card.find('table').exists()).toBe(false)
+    expect(card.text()).not.toContain('$6.25')
+    expect(card.text()).not.toContain('$12.50')
+    const panel = await openDetails(card)
+    const rows = panel.findAll('.price-row')
 
     expect(card.findAll('thead th[scope="col"]').map(cell => cell.text())).toEqual([
       'modelPlaza.table.unitPerMillion',
@@ -151,36 +206,41 @@ describe('PlazaModelPricingTable compact cards', () => {
       ['modelPlaza.table.output', '$30.00', '$2.70'],
       ['modelPlaza.table.cacheRead', '$0.50', '$0.045']
     ])
-    expect(card.text()).not.toContain('$6.25')
-    expect(card.text()).not.toContain('$12.50')
   })
 
-  it('applies the personal rate and shows it only in the card header', () => {
+  it('applies the personal rate to the summary and shows the multiplier in details', async () => {
     const card = mountTable([tokenModel()], 1, 0.8).get('[data-testid="model-price-card"]')
 
-    expect(card.get('header .model-rate').text()).toBe('0.8x')
-    expect(card.get('table').text()).not.toContain('0.8x')
-    expect(card.get('[data-price-kind="input"] .base-price').text()).toBe('$5.00')
-    expect(card.get('[data-price-kind="input"] .paid-price').text()).toBe('$4.00')
+    expect(card.find('.model-rate').exists()).toBe(false)
+    expect(card.get('[data-price-kind="input"] .summary-price').text()).toBe('$4')
+    const panel = await openDetails(card)
+    expect(panel.get('.model-rate').text()).toBe('0.8x')
+    expect(panel.get('table').text()).not.toContain('0.8x')
+    expect(panel.get('[data-price-kind="input"] .base-price').text()).toBe('$5.00')
+    expect(panel.get('[data-price-kind="input"] .paid-price').text()).toBe('$4.00')
   })
 
-  it('distinguishes unavailable, zero and high-precision prices', () => {
+  it('distinguishes unavailable, zero and high-precision prices', async () => {
     const model = tokenModel()
     model.pricing!.input_price = null
     model.pricing!.output_price = 0
     model.pricing!.cache_read_price = 1.23456789e-8
     const card = mountTable([model], 2).get('[data-testid="model-price-card"]')
+    expect(card.findAll('.summary-price').map(cell => cell.text())).toEqual(['-', '$0', '$0.0246913578'])
+    await openDetails(card)
     expect(card.findAll('.base-price').map(cell => cell.text())).toEqual(['-', '$0.00', '$0.0123456789'])
     expect(card.findAll('.paid-price').map(cell => cell.text())).toEqual(['-', '$0.00', '$0.0246913578'])
   })
 
-  it('shows configured reasoning multipliers in level order', () => {
+  it('shows configured reasoning multipliers in level order in details', async () => {
     const model = tokenModel({ name: 'gpt-6.3-astra' })
     model.pricing!.reasoning_effort_multipliers = {
       max: 3, xhigh: 2, high: 1.5, medium: 1, low: 0.8, minimal: 0.7, none: 0.5
     }
     const card = mountTable([model]).get('[data-testid="model-price-card"]')
-    const badges = card.findAll('[data-reasoning-effort]')
+    expect(card.find('[data-reasoning-effort]').exists()).toBe(false)
+    const panel = await openDetails(card)
+    const badges = panel.findAll('[data-reasoning-effort]')
 
     expect(badges.map(badge => badge.attributes('data-reasoning-effort'))).toEqual([
       'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'
@@ -189,15 +249,17 @@ describe('PlazaModelPricingTable compact cards', () => {
     expect(card.text()).toContain('modelPlaza.table.reasoningMultiplierBadge')
   })
 
-  it('does not show unconfigured reasoning charges for Fable models', () => {
+  it('does not show unconfigured reasoning charges for Fable models', async () => {
     const card = mountTable([tokenModel({ name: 'claude-fable-5-1' })]).get('[data-testid="model-price-card"]')
+    await openDetails(card)
     expect(card.find('[data-reasoning-effort]').exists()).toBe(false)
   })
 
-  it('omits invalid or unsupported reasoning multipliers', () => {
+  it('omits invalid or unsupported reasoning multipliers', async () => {
     const model = tokenModel()
     model.pricing!.reasoning_effort_multipliers = { max: 0, high: Infinity, unknown: 2, low: 1, ultra: 4, persistent: 5 }
-    const badges = mountTable([model]).findAll('[data-reasoning-effort]')
+    const panel = await openDetails(mountTable([model]).get('[data-testid="model-price-card"]'))
+    const badges = panel.findAll('[data-reasoning-effort]')
     expect(badges.map(badge => badge.attributes('data-reasoning-effort'))).toEqual(['low'])
   })
 
@@ -229,15 +291,17 @@ describe('PlazaModelPricingTable compact cards', () => {
     })
 
     expect(wrapper.findAll('[data-testid="model-price-card"]')).toHaveLength(1)
-    expect(wrapper.findAll('.price-row')).toHaveLength(3)
+    expect(wrapper.find('table').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('modelPlaza.table.tiers')
+    expect(wrapper.text()).not.toContain('modelPlaza.table.periods')
     expect(wrapper.text()).not.toContain('>272K')
     expect(wrapper.text()).not.toContain('00:30')
     const button = wrapper.get('button[aria-expanded="false"]')
-    expect(button.text()).toContain('modelPlaza.table.tiers')
-    expect(button.text()).toContain('modelPlaza.table.periods')
     await button.trigger('click')
     expect(button.attributes('aria-expanded')).toBe('true')
     const panel = wrapper.get(`[id="${button.attributes('aria-controls')}"]`)
+    expect(panel.text()).toContain('modelPlaza.table.tiers')
+    expect(panel.text()).toContain('modelPlaza.table.periods')
     expect(panel.text()).toContain('>272K')
     expect(panel.text()).toContain('modelPlaza.table.tierHint')
     expect(panel.text()).toContain('Asia/Shanghai')
@@ -257,6 +321,8 @@ describe('PlazaModelPricingTable compact cards', () => {
     expect(wrapper.findAll('.price-row')).toHaveLength(3)
     await button.trigger('click')
     expect(wrapper.find('select').exists()).toBe(false)
+    expect(wrapper.find('table').exists()).toBe(false)
+    expect(button.attributes('aria-expanded')).toBe('false')
   })
 
   it('resolves relative tiers, respects free prices and shows the legacy marginal basis', async () => {
@@ -281,17 +347,22 @@ describe('PlazaModelPricingTable compact cards', () => {
     expect(wrapper.findAll('dd').map(row => row.text())).toEqual(['$0.00'])
   })
 
-  it('hides details for simple pricing and preserves a zero peak multiplier', async () => {
+  it('expands simple prices without extra tiers and preserves a zero peak multiplier', async () => {
     const model = tokenModel()
     model.pricing!.cache_write_price = null
     model.pricing!.cache_write_1h_price = null
     const wrapper = mountTable([model, tokenModel({ name: 'no-pricing', pricing: null })])
-    expect(wrapper.find('button[aria-expanded]').exists()).toBe(false)
+    const cards = wrapper.findAll('[data-testid="model-price-card"]')
+    expect(wrapper.findAll('button[aria-expanded="false"]')).toHaveLength(2)
+    const card = cards.find(candidate => candidate.get('h3').text() === model.name)!
+    const panel = await openDetails(card)
+    expect(panel.findAll('.price-row')).toHaveLength(3)
+    expect(panel.find('dd').exists()).toBe(false)
+    expect(panel.find('input[type="checkbox"]').exists()).toBe(false)
+    expect(wrapper.findAll('button[aria-expanded="false"]')).toHaveLength(1)
     await wrapper.setProps({ peakWindow: '14:00-18:00 ×0', peakRateMultiplier: 0 })
-    expect(wrapper.findAll('button[aria-expanded]')).toHaveLength(1)
-    await wrapper.get('button[aria-expanded]').trigger('click')
-    await wrapper.get('input[type="checkbox"]').setValue(true)
-    expect(wrapper.findAll('dd').map(row => row.text())).toEqual(['$0.00', '$0.00', '$0.00'])
+    await panel.get('input[type="checkbox"]').setValue(true)
+    expect(panel.findAll('dd').map(row => row.text())).toEqual(['$0.00', '$0.00', '$0.00'])
   })
 
   it('keeps token models first and preserves output-price sorting', () => {
@@ -317,7 +388,7 @@ describe('PlazaModelPricingTable compact cards', () => {
     ])
   })
 
-  it('shows per-request pricing with original price and effective rate', () => {
+  it('shows per-request pricing with original price and effective rate', async () => {
     const model = tokenModel({
       name: 'search-tool',
       pricing: {
@@ -330,6 +401,8 @@ describe('PlazaModelPricingTable compact cards', () => {
     })
     const card = mountTable([model], 0.5).get('[data-testid="model-price-card"]')
 
+    expect(card.get('.price-summary .summary-price').text()).toBe('$0.02')
+    await openDetails(card)
     expect(card.findAll('.price-row')).toHaveLength(1)
     expect(card.get('thead th').text()).toBe('modelPlaza.table.perUnitRequest')
     expect(card.get('.paid-price').text()).toBe('$0.02')
@@ -337,7 +410,7 @@ describe('PlazaModelPricingTable compact cards', () => {
     expect(card.get('.model-rate').text()).toBe('0.5x')
   })
 
-  it('keeps image tiers and uses the independent image rate', () => {
+  it('keeps image tiers and uses the independent image rate', async () => {
     const model = tokenModel({
       name: 'gpt-image-2',
       pricing: {
@@ -356,6 +429,7 @@ describe('PlazaModelPricingTable compact cards', () => {
       imageRateMultiplier: 1
     }).get('[data-testid="model-price-card"]')
 
+    await openDetails(card)
     expect(card.get('thead th').text()).toBe('modelPlaza.table.perUnitImage')
     expect(card.findAll('.price-row')).toHaveLength(2)
     expect(card.text()).toContain('1K')
@@ -365,15 +439,24 @@ describe('PlazaModelPricingTable compact cards', () => {
     expect(card.get('.model-rate').text()).toBe('1x')
   })
 
-  it('keeps platform badges for duplicate model names in composite groups', () => {
+  it('uses the concrete platform for same-name model labels and monitor lookups in composite groups', () => {
     const anthropic = tokenModel({ name: 'shared-model', platform: 'anthropic' })
     const openai = tokenModel({ name: 'shared-model', platform: 'openai' })
-    const wrapper = mount(PlazaModelPricingTable, {
-      props: { models: [anthropic, openai], platform: 'composite', rateMultiplier: 1 }
+    const monitorStats = vi.fn((_: number, platform: string) => ({
+      successRate: platform === 'openai' ? '97.1%' : '98.2%',
+      latency: '210ms',
+      throughput: '25 tok/s',
+      buckets: Array(24).fill('healthy')
+    }))
+    const wrapper = mountTable([anthropic, openai], 1, null, {
+      groupId: 42, groupName: 'Multi-provider', monitorStats
     })
 
-    expect(wrapper.findAll('[data-testid="model-price-card"]')).toHaveLength(2)
-    expect(wrapper.text()).toContain('Anthropic')
-    expect(wrapper.text()).toContain('OpenAI')
+    const cards = wrapper.findAll('[data-testid="model-price-card"]')
+    expect(cards).toHaveLength(2)
+    expect(monitorStats).toHaveBeenCalledWith(42, 'anthropic', 'shared-model')
+    expect(monitorStats).toHaveBeenCalledWith(42, 'openai', 'shared-model')
+    expect(cards.find(card => card.text().includes('Anthropic'))?.text()).toContain('98.2%')
+    expect(cards.find(card => card.text().includes('OpenAI'))?.text()).toContain('97.1%')
   })
 })

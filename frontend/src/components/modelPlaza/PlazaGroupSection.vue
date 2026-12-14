@@ -44,7 +44,9 @@
       <PlazaModelPricingTable
         v-if="group.models.length > 0"
         :models="group.models"
-        :platform="group.platform"
+        :group-id="group.id"
+        :group-name="group.name"
+        :monitor-stats="monitorStats"
         :rate-multiplier="group.rate_multiplier"
         :user-rate-multiplier="group.user_rate_multiplier ?? null"
         :image-rate-independent="group.image_rate_independent"
@@ -67,6 +69,7 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import PlazaModelPricingTable from './PlazaModelPricingTable.vue'
+import type { usePlazaMonitor } from './usePlazaMonitor'
 import type { ModelPlazaGroup } from '@/api/modelPlaza'
 import type { GroupPlatform } from '@/types'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
@@ -75,6 +78,7 @@ import { useAppStore } from '@/stores/app'
 
 const props = defineProps<{
   group: ModelPlazaGroup
+  monitorStats?: ReturnType<typeof usePlazaMonitor>
 }>()
 
 const { t } = useI18n()

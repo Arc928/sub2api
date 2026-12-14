@@ -76,7 +76,12 @@
           </button>
         </div>
         <div v-if="visibleGroups.length" :class="compareGroups ? 'group-comparison' : 'group-list'">
-          <PlazaGroupSection v-for="group in visibleGroups" :key="group.id" :group="group" />
+          <PlazaGroupSection
+            v-for="group in visibleGroups"
+            :key="group.id"
+            :group="group"
+            :monitor-stats="monitorStats"
+          />
         </div>
         <div v-else class="plaza-empty">
           <Icon name="search" size="lg" aria-hidden="true" />
@@ -103,6 +108,7 @@ import DOMPurify from 'dompurify'
 import Icon from '@/components/icons/Icon.vue'
 import PlazaFilterBar from './PlazaFilterBar.vue'
 import PlazaGroupSection from './PlazaGroupSection.vue'
+import { usePlazaMonitor } from './usePlazaMonitor'
 import type { ModelPlazaGroup, ModelPlazaResponse } from '@/api/modelPlaza'
 import { useAuthStore } from '@/stores/auth'
 
@@ -138,6 +144,7 @@ function uniqueModelCount(groups: ModelPlazaGroup[]) {
 }
 
 const allGroups = computed(() => props.response?.groups ?? [])
+const monitorStats = usePlazaMonitor(allGroups, isAuthenticated)
 const summaryItems = computed(() => [
   { label: t('modelPlaza.summary.platforms'), value: new Set(allGroups.value.map(g => g.platform)).size },
   { label: t('modelPlaza.summary.groups'), value: allGroups.value.length },

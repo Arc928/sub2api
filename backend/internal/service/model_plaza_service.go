@@ -24,6 +24,7 @@ type PlazaOfficialPricing struct {
 type PlazaModel struct {
 	Name            string
 	Platform        string
+	Metadata        *PlazaModelMetadata
 	Pricing         *ChannelModelPricing
 	OfficialPricing *PlazaOfficialPricing
 	// LongContextBasis 多档时的计价基准（整单 / 仅超出部分），单档为空。
@@ -216,6 +217,7 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 		g := groupEnt[gid]
 		for j := range pg.Models {
 			s.fillDisplayPricing(ctx, &pg.Models[j], g)
+			pg.Models[j].Metadata = s.pricingService.plazaModelMetadata(pg.Models[j].Name, pg.Models[j].Platform)
 			pg.Models[j].OfficialPricing = s.lookupOfficialPricing(ctx, pg.Models[j].Name, officialMemo)
 		}
 		out = append(out, *pg)

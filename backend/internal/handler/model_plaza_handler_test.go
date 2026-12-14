@@ -134,6 +134,7 @@ func TestToModelPlazaGroupDTO_UserRateAndFieldWhitelist(t *testing.T) {
 	model := models[0].(map[string]any)
 	require.Contains(t, model, "pricing")
 	require.Contains(t, model, "official_pricing")
+	require.NotContains(t, model, "metadata")
 	official := model["official_pricing"].(map[string]any)
 	require.Contains(t, official, "input_price")
 	require.Contains(t, official, "cache_read_price")
@@ -154,6 +155,21 @@ func TestToModelPlazaGroupDTO_UserRateAndFieldWhitelist(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rawNoRate, &decodedNoRate))
 	_, hasRate := decodedNoRate["user_rate_multiplier"]
 	require.False(t, hasRate, "无专属倍率时 user_rate_multiplier 应 omitempty")
+}
+
+func TestToModelPlazaGroupDTO_CatalogMetadata(t *testing.T) {
+	group := service.PlazaGroup{Models: []service.PlazaModel{{
+		Name: "example", Platform: "openai",
+		Metadata: &service.PlazaModelMetadata{
+			MaxInputTokens: 128000, SupportedEndpoints: []string{"/v1/responses"}, SupportsVision: new(false),
+		},
+	}}}
+	raw, err := json.Marshal(toModelPlazaGroupDTO(&group, nil).Models[0])
+	require.NoError(t, err)
+	require.JSONEq(t, `{
+		"name":"example","platform":"openai","pricing":null,"official_pricing":null,
+		"metadata":{"max_input_tokens":128000,"supported_endpoints":["/v1/responses"],"supports_vision":false}
+	}`, string(raw))
 }
 
 func TestToModelPlazaOfficialPricing_NilPassthrough(t *testing.T) {
