@@ -1,12 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
-import { defineComponent, h, nextTick, reactive } from 'vue'
+import { defineComponent, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import { isConsoleRoute, useConsoleTheme } from '../useConsoleTheme'
-
-const auth = reactive({ isAuthenticated: true })
-vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 
 let wrapper: VueWrapper | undefined
 
@@ -15,50 +12,42 @@ afterEach(() => {
   wrapper = undefined
   document.documentElement.removeAttribute('data-ui-theme')
   document.body.innerHTML = ''
-  auth.isAuthenticated = true
 })
 
 describe('console route theme', () => {
   it.each(['Dashboard', 'AdminDashboard', 'ChannelStatus', 'BatchImageGuide', 'CustomPage'])(
     'inherits the theme for protected %s pages', (name) => {
-      expect(isConsoleRoute({ name, meta: { requiresAuth: true }, query: {} }, true)).toBe(true)
+      expect(isConsoleRoute({ name, meta: { requiresAuth: true } })).toBe(true)
     },
   )
 
-  it.each(['PaymentResult', 'StripePayment', 'AirwallexPayment', 'StripePopup'])(
+  it.each(['ModelPlaza', 'PaymentResult', 'StripePayment', 'AirwallexPayment', 'StripePopup'])(
     'retains the console theme on public %s pages', (name) => {
-      expect(isConsoleRoute({ name, meta: { requiresAuth: false }, query: {} }, false)).toBe(true)
+      expect(isConsoleRoute({ name, meta: { requiresAuth: false } })).toBe(true)
     },
   )
 
   it.each(['MCP', 'MCPOAuthAuthorize'])('keeps protected %s pages on the default theme', (name) => {
-    expect(isConsoleRoute({ name, meta: { requiresAuth: true }, query: {} }, true)).toBe(false)
+    expect(isConsoleRoute({ name, meta: { requiresAuth: true } })).toBe(false)
   })
 
-  it.each(['Home', 'Login', 'Register', 'KeyUsage', 'ModelPlaza', 'WeChatPaymentOAuthCallback'])(
-    'keeps public %s pages on the default theme even when signed in', (name) => {
-      expect(isConsoleRoute({ name, meta: { requiresAuth: false }, query: {} }, true)).toBe(false)
+  it.each(['Home', 'Login', 'Register', 'KeyUsage', 'WeChatPaymentOAuthCallback'])(
+    'keeps public %s pages on the default theme', (name) => {
+      expect(isConsoleRoute({ name, meta: { requiresAuth: false } })).toBe(false)
     },
   )
 
   it('keeps routes without auth metadata on the default theme', () => {
-    expect(isConsoleRoute({ name: 'NotFound', meta: {}, query: {} }, true)).toBe(false)
+    expect(isConsoleRoute({ name: 'NotFound', meta: {} })).toBe(false)
   })
 
   it('supports explicit theme overrides for both protected and public pages', () => {
     expect(isConsoleRoute({
-      name: 'Dashboard', meta: { requiresAuth: true, uiTheme: 'default' }, query: {},
-    }, true)).toBe(false)
+      name: 'Dashboard', meta: { requiresAuth: true, uiTheme: 'default' },
+    })).toBe(false)
     expect(isConsoleRoute({
-      name: 'Home', meta: { requiresAuth: false, uiTheme: 'claude-console' }, query: {},
-    }, false)).toBe(true)
-  })
-
-  it('requires both embedded mode and authentication for the model plaza', () => {
-    const route = { name: 'ModelPlaza', meta: {}, query: { embedded: '1' } }
-    expect(isConsoleRoute(route, true)).toBe(true)
-    expect(isConsoleRoute(route, false)).toBe(false)
-    expect(isConsoleRoute({ ...route, query: {} }, true)).toBe(false)
+      name: 'Home', meta: { requiresAuth: false, uiTheme: 'claude-console' },
+    })).toBe(true)
   })
 
   it('themes body-level dialogs and clears the theme when returning to login', async () => {
@@ -86,19 +75,25 @@ describe('console route theme', () => {
     expect(dialog.closest('[data-ui-theme]')).toBeNull()
   })
 
-  it('updates the embedded plaza theme on logout and releases it on unmount', async () => {
+  it('shares the plaza theme across layouts and releases it on exit', async () => {
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: [{ name: 'ModelPlaza', path: '/model-plaza', component: {} }],
+      routes: [
+        { name: 'ModelPlaza', path: '/model-plaza', component: {}, meta: { requiresAuth: false } },
+        { name: 'Home', path: '/home', component: {} },
+      ],
     })
     await router.push('/model-plaza?embedded=1')
     wrapper = mount(defineComponent({
       setup() { useConsoleTheme(); return () => h('div') },
     }), { global: { plugins: [router] } })
     expect(document.documentElement.getAttribute('data-ui-theme')).toBe('claude-console')
-    auth.isAuthenticated = false
+    await router.push('/model-plaza')
+    expect(document.documentElement.getAttribute('data-ui-theme')).toBe('claude-console')
+    await router.push('/home')
     expect(document.documentElement.hasAttribute('data-ui-theme')).toBe(false)
-    auth.isAuthenticated = true
+    await router.push('/model-plaza')
+    expect(document.documentElement.getAttribute('data-ui-theme')).toBe('claude-console')
     wrapper.unmount()
     wrapper = undefined
     expect(document.documentElement.hasAttribute('data-ui-theme')).toBe(false)

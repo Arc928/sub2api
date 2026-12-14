@@ -5,8 +5,8 @@
   >
     <header class="mb-4 space-y-2">
       <div class="flex flex-wrap items-center gap-2">
-        <h2 :id="`plaza-group-${group.id}`" class="flex min-w-0 items-center gap-2 text-lg font-bold text-gray-950 dark:text-white">
-          <PlatformIcon :platform="group.platform as GroupPlatform" :class="platformTextClass(group.platform)" size="lg" aria-hidden="true" />
+        <h2 :id="`plaza-group-${group.id}`" class="flex min-w-0 items-center gap-2 text-2xl">
+          <PlatformIcon :platform="group.platform as GroupPlatform" class="shrink-0" size="lg" aria-hidden="true" />
           <span class="[overflow-wrap:anywhere]">{{ group.name }}</span>
         </h2>
         <span class="text-xs text-gray-600 dark:text-dark-100">
@@ -14,7 +14,7 @@
         </span>
         <span class="inline-flex items-center gap-1.5">
           <span class="badge badge-gray">{{ platformLabel(group.platform) }}</span>
-          <span class="badge badge-primary font-mono">
+          <span class="badge badge-primary tabular-nums">
             <span v-if="hasCustomRate" class="mr-1 text-gray-600 line-through dark:text-dark-100">{{ group.rate_multiplier }}x</span>
             {{ effectiveRate }}x
           </span>
@@ -54,7 +54,7 @@
         :peak-window="peakWindow"
         :peak-rate-multiplier="group.peak_rate_multiplier"
       />
-      <p v-else class="px-5 py-4 text-center text-sm text-gray-400 dark:text-dark-500">
+      <p v-else class="rounded-lg bg-surface-soft px-5 py-4 text-center text-sm text-gray-600 dark:bg-dark-900 dark:text-dark-200">
         {{ t('modelPlaza.detail.noModels') }}
       </p>
     </div>
@@ -70,7 +70,7 @@ import PlazaModelPricingTable from './PlazaModelPricingTable.vue'
 import type { ModelPlazaGroup } from '@/api/modelPlaza'
 import type { GroupPlatform } from '@/types'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
-import { platformLabel, platformTextClass } from '@/utils/platformColors'
+import { platformLabel } from '@/utils/platformColors'
 import { useAppStore } from '@/stores/app'
 
 const props = defineProps<{

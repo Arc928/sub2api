@@ -2,25 +2,25 @@
   <div class="space-y-5">
     <header class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div :class="{ 'lg:hidden': embedded }">
-        <h1 class="text-2xl font-bold tracking-tight text-gray-950 dark:text-white sm:text-3xl">
+        <h1 class="text-[32px] sm:text-[40px]">
           {{ t('modelPlaza.title') }}
         </h1>
-        <p v-if="!isAuthenticated" class="mt-1.5 text-xs leading-5 text-gray-600 dark:text-dark-100">
+        <p v-if="!isAuthenticated" class="mt-1.5 text-[13px] leading-5 text-gray-600 dark:text-dark-200">
           {{ t('modelPlaza.anonymousHint') }}
         </p>
       </div>
       <dl
         v-if="!loading && !error && allGroups.length"
-        class="flex flex-wrap gap-y-1 text-xs text-gray-600 dark:text-dark-100"
+        class="flex flex-wrap gap-y-1 text-[13px] text-gray-600 dark:text-dark-200"
         :aria-label="t('modelPlaza.summary.label')"
       >
         <div
           v-for="item in summaryItems"
           :key="item.label"
-          class="flex items-baseline gap-1.5 border-l border-gray-300 px-3 first:border-0 first:pl-0 last:pr-0 dark:border-dark-500 sm:px-5"
+          class="flex items-baseline gap-1.5 border-l border-hairline px-3 first:border-0 first:pl-0 last:pr-0 dark:border-dark-600 sm:px-5"
         >
           <dt>{{ item.label }}</dt>
-          <dd class="order-first text-lg font-semibold tabular-nums text-gray-950 dark:text-white sm:text-xl">
+          <dd class="order-first font-sans text-2xl font-semibold leading-none tabular-nums text-ink dark:text-on-dark sm:text-3xl">
             {{ item.value }}
           </dd>
         </div>
@@ -29,7 +29,7 @@
 
     <div
       v-if="descriptionHtml"
-      class="plaza-description overflow-x-auto rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm dark:border-dark-600 dark:bg-dark-900"
+      class="plaza-description overflow-x-auto rounded-lg bg-surface-soft px-4 py-3 text-sm dark:bg-dark-800"
       v-html="descriptionHtml"
     ></div>
 
@@ -70,7 +70,7 @@
           <p role="status" class="text-sm font-medium text-gray-700 dark:text-dark-100">
             {{ t('modelPlaza.results', { models: resultModelCount, groups: visibleGroups.length }) }}
           </p>
-          <button type="button" class="btn btn-ghost px-2 text-xs" @click="resetFilters">
+          <button type="button" class="btn btn-ghost btn-sm text-xs" @click="resetFilters">
             <Icon name="x" size="xs" aria-hidden="true" />
             {{ t('modelPlaza.filters.reset') }}
           </button>
@@ -217,7 +217,7 @@ function resetFilters() {
 
 <style scoped>
 .group-list > section + section {
-  @apply mt-5 border-t pt-5;
+  @apply mt-5 border-t border-hairline pt-5 dark:border-dark-600;
 }
 
 .group-comparison {
@@ -234,7 +234,7 @@ function resetFilters() {
 }
 
 .plaza-empty {
-  @apply flex flex-col items-center gap-3 rounded-lg border border-dashed border-gray-300 px-5 py-12 text-center text-sm text-gray-600 dark:border-dark-500 dark:text-dark-100;
+  @apply flex flex-col items-center gap-3 rounded-lg bg-surface-soft px-5 py-12 text-center text-sm text-gray-600 dark:bg-dark-900 dark:text-dark-100;
 }
 
 .plaza-description {
@@ -253,7 +253,7 @@ function resetFilters() {
 }
 
 .plaza-description :deep(a) {
-  @apply text-primary-600 underline underline-offset-4 hover:text-primary-700 dark:text-primary-300;
+  @apply text-primary-700 underline underline-offset-4 hover:text-primary-800 dark:text-primary-300 dark:hover:text-primary-200;
 }
 
 .plaza-description :deep(ul) {

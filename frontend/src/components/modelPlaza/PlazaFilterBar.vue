@@ -14,7 +14,7 @@
           type="search"
           :aria-label="t('modelPlaza.filters.searchPlaceholder')"
           :placeholder="t('modelPlaza.filters.searchPlaceholder')"
-          class="input h-11 rounded-lg border-gray-300 bg-white pl-11 pr-11 text-base placeholder:text-gray-500 dark:placeholder:text-dark-200 sm:text-sm"
+          class="input h-11 pl-11 pr-11 text-base placeholder:text-gray-500 dark:placeholder:text-dark-300 sm:text-sm"
           autocomplete="off"
           spellcheck="false"
           @keydown.esc="clearSearch"
@@ -22,7 +22,7 @@
         <button
           v-if="search"
           type="button"
-          class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-lg text-gray-600 hover:text-gray-950 dark:text-dark-100 dark:hover:text-white"
+          class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-md text-gray-600 hover:text-ink dark:text-dark-300 dark:hover:text-on-dark"
           :aria-label="t('modelPlaza.filters.clearSearch')"
           @click="clearSearch"
         >
@@ -32,7 +32,7 @@
 
       <label class="relative min-w-0 sm:w-52 lg:hidden">
         <span class="sr-only">{{ t('modelPlaza.filters.groupLabel') }}</span>
-        <select v-model="groupId" class="plaza-select pl-3" :disabled="!groups.length">
+        <select v-model="groupId" class="input plaza-select pl-3" :disabled="!groups.length">
           <option v-if="search.trim()" value="all">{{ t('modelPlaza.filters.allMatches') }}</option>
           <optgroup v-for="entry in platformGroups" :key="entry.platform" :label="platformLabel(entry.platform)">
             <option v-for="g in entry.groups" :key="g.id" :value="g.id" :disabled="!groupEnabled(g)">
@@ -46,7 +46,7 @@
       <label class="relative min-w-0">
         <span class="sr-only">{{ t('modelPlaza.filters.rateLabel') }}</span>
         <Icon name="filter" size="sm" class="pointer-events-none absolute left-3 top-1/2 hidden -translate-y-1/2 sm:block" aria-hidden="true" />
-        <select v-model="rate" class="plaza-select pl-3 sm:pl-9" :class="{ 'font-bold': rate !== 'all' }">
+        <select v-model="rate" class="input plaza-select pl-3 sm:pl-9" :class="{ 'font-semibold': rate !== 'all' }">
           <option value="all">{{ t('modelPlaza.filters.allRates') }}</option>
           <option v-for="r in rates" :key="r" :value="r">{{ r }}x</option>
         </select>
@@ -54,7 +54,7 @@
       </label>
     </div>
 
-    <div class="sticky top-20 hidden max-h-[calc(100dvh-6rem)] min-w-0 space-y-4 overflow-y-auto border-r border-gray-300 pr-4 dark:border-dark-600 lg:block">
+    <div class="sticky top-20 hidden max-h-[calc(100dvh-6rem)] min-w-0 space-y-4 overflow-y-auto border-r border-hairline pr-4 dark:border-dark-600 lg:block">
       <button
         v-if="search.trim()"
         type="button"
@@ -72,10 +72,9 @@
         :aria-label="platformLabel(entry.platform)"
         class="space-y-1"
       >
-        <h2 class="flex min-w-0 items-center gap-2 px-2.5 pb-1 text-sm font-semibold">
+        <h2 class="flex min-w-0 items-center gap-2 px-3 pb-1 text-lg">
           <PlatformIcon
             :platform="entry.platform as GroupPlatform"
-            :class="platformTextClass(entry.platform)"
             size="md"
             aria-hidden="true"
           />
@@ -92,7 +91,7 @@
           @click="groupId = g.id"
         >
           <span class="min-w-0 flex-1 break-words">{{ g.name }}</span>
-          <span class="shrink-0 font-mono text-xs opacity-80">{{ g.rate }}x</span>
+          <span class="shrink-0 text-xs tabular-nums">{{ g.rate }}x</span>
         </button>
       </section>
     </div>
@@ -104,7 +103,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
-import { platformLabel, platformTextClass } from '@/utils/platformColors'
+import { platformLabel } from '@/utils/platformColors'
 import type { GroupPlatform } from '@/types'
 
 const props = defineProps<{
@@ -144,18 +143,26 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 .plaza-select {
-  @apply h-11 w-full min-w-0 appearance-none truncate rounded-lg border border-gray-300 bg-white py-2 pr-9 text-sm text-gray-900 focus-visible:outline-accent-500 dark:border-dark-500 dark:bg-dark-800 dark:text-gray-100;
+  @apply h-11 min-w-0 appearance-none truncate pr-9 max-[360px]:pl-2 max-[360px]:pr-7 max-[360px]:text-[13px];
 }
 
 .select-caret {
-  @apply pointer-events-none absolute right-3 top-1/2 -translate-y-1/2;
+  @apply pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-dark-300 max-[360px]:right-2;
 }
 
 .group-tab {
-  @apply flex min-h-10 w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm text-gray-700 transition-colors enabled:hover:bg-gray-100 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-accent-500 disabled:cursor-not-allowed disabled:opacity-40 dark:text-dark-100 dark:enabled:hover:bg-dark-700;
+  @apply flex min-h-10 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-gray-600 transition-colors disabled:cursor-not-allowed disabled:opacity-40 dark:text-dark-200;
+}
+
+.group-tab:not(.group-tab-active):enabled:hover {
+  @apply bg-surface-soft text-ink dark:bg-dark-800 dark:text-on-dark;
+}
+
+.group-tab:focus-visible {
+  outline-offset: -2px;
 }
 
 .group-tab-active {
-  @apply bg-gray-900 font-semibold text-white enabled:hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-950 dark:enabled:hover:bg-white;
+  @apply bg-surface-card font-medium text-ink dark:bg-dark-700 dark:text-on-dark;
 }
 </style>

@@ -1,6 +1,5 @@
 import { onBeforeUnmount, watch } from 'vue'
 import { useRoute, type RouteLocationNormalizedLoaded } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -9,16 +8,14 @@ declare module 'vue-router' {
 }
 
 export function isConsoleRoute(
-  route: Pick<RouteLocationNormalizedLoaded, 'meta' | 'name' | 'query'>,
-  isAuthenticated: boolean,
+  route: Pick<RouteLocationNormalizedLoaded, 'meta' | 'name'>,
 ): boolean {
   if (route.meta.uiTheme != null) return route.meta.uiTheme === 'claude-console'
   switch (route.name) {
-    case 'ModelPlaza':
-      return route.query.embedded === '1' && isAuthenticated
     case 'MCP':
     case 'MCPOAuthAuthorize':
       return false
+    case 'ModelPlaza':
     case 'PaymentResult':
     case 'StripePayment':
     case 'AirwallexPayment':
@@ -33,12 +30,11 @@ export function isConsoleRoute(
 /** Apply the route's theme above both app content and body-level Teleports. */
 export function useConsoleTheme() {
   const route = useRoute()
-  const authStore = useAuthStore()
   const root = document.documentElement
   const previousTheme = root.getAttribute('data-ui-theme')
 
   const stop = watch(
-    () => isConsoleRoute(route, authStore.isAuthenticated),
+    () => isConsoleRoute(route),
     (enabled) => {
       if (enabled) root.setAttribute('data-ui-theme', 'claude-console')
       else root.removeAttribute('data-ui-theme')

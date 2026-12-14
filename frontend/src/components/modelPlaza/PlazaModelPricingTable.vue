@@ -1,5 +1,5 @@
 <template>
-  <div class="model-card-grid tabular-nums" :style="accentStyle">
+  <div class="model-card-grid tabular-nums">
     <article
       v-for="m in sortedModels"
       :key="`${m.platform}:${m.name}`"
@@ -10,12 +10,12 @@
         <div class="min-w-0">
           <div class="flex min-w-0 flex-wrap items-center gap-1.5">
             <div class="flex min-w-0 items-center gap-1">
-              <h3 class="min-w-0 text-[15px] font-semibold leading-5 text-gray-950 dark:text-white">
+              <h3 class="min-w-0 text-base leading-5 tracking-tight text-ink dark:text-on-dark">
                 {{ m.name }}
               </h3>
               <button
                 type="button"
-                class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-dark-300 dark:hover:bg-dark-700 dark:hover:text-primary-400"
+                class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-surface-card hover:text-ink dark:text-dark-300 dark:hover:bg-dark-700 dark:hover:text-on-dark"
                 :title="t('modelPlaza.table.copyModelId', { model: m.name })"
                 :aria-label="t('modelPlaza.table.copyModelId', { model: m.name })"
                 @click="copyToClipboard(m.name)"
@@ -25,10 +25,7 @@
             </div>
             <span
               v-if="platform && m.platform !== platform"
-              :class="[
-                'inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium',
-                platformBadgeLightClass(m.platform)
-              ]"
+              class="badge bg-surface-card text-gray-700 dark:bg-dark-700 dark:text-dark-100"
             >
               {{ platformLabel(m.platform) }}
             </span>
@@ -37,7 +34,7 @@
             <span
               v-for="[effort, multiplier] in reasoningEffortMultipliers(m)"
               :key="effort"
-              class="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+              class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
               :title="t('modelPlaza.table.reasoningMultiplierHint', { effort, multiplier })"
               :data-reasoning-effort="effort"
             >
@@ -49,7 +46,6 @@
         <span
           v-if="m.pricing"
           class="model-rate"
-          :class="platformDiscountClass(m.platform)"
           :title="t('modelPlaza.table.rate')"
         >
           {{ formatRate(rateForModel(m)) }}x
@@ -97,7 +93,7 @@ import Icon from '@/components/icons/Icon.vue'
 import PlazaTokenPricingDetails from './PlazaTokenPricingDetails.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { formatScaled } from '@/utils/pricing'
-import { platformAccentColor, platformBadgeLightClass, platformDiscountClass, platformLabel } from '@/utils/platformColors'
+import { platformLabel } from '@/utils/platformColors'
 import {
   BILLING_MODE_TOKEN,
   BILLING_MODE_IMAGE,
@@ -135,7 +131,6 @@ const { copyToClipboard } = useClipboard()
 const PER_MILLION = 1_000_000
 const MIN_DECIMALS = 2
 
-const accentStyle = computed(() => ({ '--plaza-accent': platformAccentColor(props.platform ?? '') }))
 const effectiveRate = computed(() => props.userRateMultiplier ?? props.rateMultiplier)
 
 /** Token 模型优先；同类模型沿用原有的官方输出价和名称排序。 */
@@ -224,20 +219,16 @@ function priceRows(model: PlazaModel) {
 }
 
 .model-card {
-  @apply min-w-0 overflow-hidden rounded-xl border border-gray-300 bg-white transition-colors dark:border-dark-500 dark:bg-dark-900;
+  @apply min-w-0 overflow-hidden rounded-lg border border-hairline bg-canvas dark:border-dark-600 dark:bg-dark-900;
   overflow-wrap: anywhere;
 }
 
-.model-card:hover {
-  border-color: color-mix(in srgb, var(--plaza-accent) 60%, #9ca3af);
-}
-
 .model-card-head {
-  @apply flex min-h-14 items-center justify-between gap-2 border-b border-gray-100 px-4 py-3 dark:border-dark-700;
+  @apply flex min-h-14 items-center justify-between gap-2 border-b border-hairline bg-surface-soft px-4 py-3 dark:border-dark-600 dark:bg-dark-800;
 }
 
 .model-rate {
-  @apply max-w-[35%] shrink-0 rounded-md px-2 py-1 font-mono text-xs font-semibold;
+  @apply max-w-[35%] shrink-0 rounded-full bg-primary-100 px-2.5 py-1 text-xs font-medium text-primary-800 dark:bg-primary-900/60 dark:text-primary-200;
 }
 
 .price-table {
@@ -249,7 +240,7 @@ function priceRows(model: PlazaModel) {
 }
 
 .price-table td {
-  @apply pl-1 font-mono;
+  @apply pl-1;
 }
 
 .price-row th,
@@ -258,11 +249,15 @@ function priceRows(model: PlazaModel) {
 }
 
 .price-row + .price-row {
-  @apply border-t border-gray-100 dark:border-dark-700;
+  @apply border-t border-hairline/70 dark:border-dark-600;
+}
+
+.base-price {
+  @apply text-gray-600 dark:text-dark-200;
 }
 
 .paid-price {
-  @apply text-[15px] font-bold text-gray-950 dark:text-white;
+  @apply text-[15px] font-semibold text-ink dark:text-on-dark;
 }
 
 .pricing-unavailable {

@@ -1,24 +1,24 @@
 <template>
-  <div v-if="badges.length" class="border-t border-gray-200 bg-gray-50 text-xs text-gray-600 dark:border-dark-600 dark:bg-dark-800 dark:text-dark-200">
+  <div v-if="badges.length" class="border-t border-hairline bg-surface-soft/60 text-xs text-gray-600 dark:border-dark-600 dark:bg-dark-800 dark:text-dark-200">
     <button
       type="button"
-      class="flex w-full flex-wrap items-center gap-1.5 px-5 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500"
+      class="flex w-full flex-wrap items-center gap-1.5 px-4 py-3 text-left focus-visible:!-outline-offset-2"
       :aria-expanded="expanded"
       :aria-controls="panelId"
       @click="expanded = !expanded"
     >
       <span class="sr-only">{{ model.name }}</span>
-      <span v-for="badge in badges" :key="badge" class="rounded bg-gray-200/60 px-1.5 py-1 dark:bg-dark-700">
+      <span v-for="badge in badges" :key="badge" class="rounded-full bg-surface-card px-2 py-1 text-gray-700 dark:bg-dark-700 dark:text-dark-100">
         {{ badge }}
       </span>
-      <span class="ml-auto inline-flex items-center gap-1 font-semibold text-gray-900 dark:text-gray-100">
+      <span class="ml-auto inline-flex items-center gap-1 font-medium text-gray-900 dark:text-gray-100">
         {{ t('modelPlaza.table.details') }}
         <Icon name="chevronDown" size="xs" :class="{ 'rotate-180': expanded }" aria-hidden="true" />
       </span>
     </button>
 
     <div :id="panelId" :hidden="!expanded">
-      <div v-if="expanded" class="space-y-3 px-5 pb-4 leading-relaxed">
+      <div v-if="expanded" class="space-y-3 px-4 pb-4 leading-relaxed">
         <p v-if="intervals.length">
           {{ t(model.long_context_basis === 'marginal' ? 'modelPlaza.table.tierHintMarginal' : 'modelPlaza.table.tierHint') }}
         </p>
@@ -43,10 +43,10 @@
         </p>
         <div v-for="tier in tiers" :key="tier.min" class="border-t border-gray-200 pt-2 dark:border-dark-600">
           <p v-if="tier.label" class="mb-1 break-words font-semibold text-gray-900 dark:text-gray-100">{{ tier.label }}</p>
-          <dl class="space-y-1">
+          <dl class="space-y-1 tabular-nums">
             <div v-for="row in tier.rows" :key="row.field" class="flex flex-wrap justify-between gap-1">
               <dt>{{ row.label }}</dt>
-              <dd class="font-mono font-semibold text-gray-900 dark:text-gray-100">{{ row.price }}</dd>
+              <dd class="font-semibold text-ink dark:text-on-dark">{{ row.price }}</dd>
             </div>
           </dl>
         </div>
