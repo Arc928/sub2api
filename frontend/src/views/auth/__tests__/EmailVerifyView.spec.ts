@@ -1,6 +1,7 @@
 import { defineComponent, h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AuthLayout } from '@/components/layout'
 import EmailVerifyView from '@/views/auth/EmailVerifyView.vue'
 
 const {
@@ -133,6 +134,20 @@ describe('EmailVerifyView', () => {
     sendVerifyCodeMock.mockResolvedValue({ countdown: 60 })
     sendPendingOAuthVerifyCodeMock.mockResolvedValue({ countdown: 60 })
     setTokenMock.mockResolvedValue({})
+  })
+
+  it('keeps the registration background during email verification', async () => {
+    sessionStorage.setItem('register_data', JSON.stringify({
+      email: 'signup@example.com',
+      password: 'secret-123',
+    }))
+    const wrapper = mount(EmailVerifyView, {
+      global: { stubs: { AuthLayout: true } },
+    })
+    await flushPromises()
+
+    expect(wrapper.findComponent(AuthLayout).props('homeBackground')).toBe(true)
+    wrapper.unmount()
   })
 
   it('acquires a fresh Tencent proof for each resend action', async () => {
