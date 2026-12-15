@@ -16,12 +16,63 @@ export default {
     goToDashboard: '进入控制台',
     // 新增：面向用户的价值主张
     heroSubtitle: '一个密钥，畅用多个 AI 模型',
-    heroDescription: '无需管理多个订阅账号，一站式接入 Claude、GPT、Gemini 等主流 AI 服务',
-    // sky-glass 风格 hero（compact-home）
-    heroEyebrow: '企业级 · AI 网关',
-    heroTitleLine1: '智能路由',
-    heroTitleLine2: '稳定可靠',
-    heroTitleLine3: '按量计费',
+    heroEyebrow: 'AI API GATEWAY',
+    heroTitleLine1: '一个 API Key',
+    heroTitleLine2: '接入所有',
+    heroTitleLine3: '编程 Agent',
+    heroDescription: '用 {site} 连接 Claude Code、Codex、Gemini CLI 和 OpenAI 兼容客户端。统一管理模型路由，按实际用量计费。',
+    guide: {
+      nav: '页面导航', status: '状态', affiliate: '推广合作', models: '模型', browse: '浏览模型',
+      start: '查看接入方式', supported: '支持', compatible: 'OpenAI 兼容客户端',
+      quickstart: {
+        label: '接入', title: '只改一个地址，', accent: '工作流照旧。',
+        intro: '把网关地址和密钥填进你常用的工具，项目里的代码和操作习惯都可以保留。',
+        one: '支持 Messages、Responses、Gemini 和 Chat Completions',
+        two: '使用同一网关地址，按密钥所属分组选择模型',
+        three: '保留工具调用和流式输出',
+        client: '客户端', terminal: '终端', hint: '将 sk-... 换成在控制台创建的密钥，再运行示例。',
+        codexHint: '将配置合并到 ~/.codex/config.toml，在终端设置环境变量 GATEWAY_API_KEY 后启动 Codex。'
+      },
+      routing: {
+        label: '路由', title: '换渠道，', accent: '不用改配置',
+        intro: '客户端把请求发到同一网关。网关按接口路径识别协议，再根据密钥所属分组选择可用渠道。',
+        one: '一个地址接收多种协议的请求',
+        two: '在控制台切换兼容分组，保留原来的密钥',
+        three: '每把密钥可单独限额、设定到期时间或停用',
+        diagram: '各客户端通过同一网关访问对应的模型渠道', gateway: '统一网关'
+      },
+      usage: {
+        label: '用量', title: '每一次请求，', accent: '都有据可查',
+        intro: '从用量记录里查看调用的模型、分组、首字延迟和实际费用。',
+        one: '分别统计输入、输出、缓存写入和缓存读取',
+        two: '展开单次请求，查看 Token 构成和费用',
+        three: '按密钥、模型或时间段筛选记录',
+        sample: '示例数据', recent: '最近 5 条请求', latency: '首字延迟',
+        input: '输入', output: '输出', read: '缓存读', write: '缓存写', details: '查询密钥用量'
+      },
+      capabilities: {
+        label: '能力', title: '为使用 Agent 的开发团队而建',
+        availability: '多渠道调度', availabilityText: '在可用的上游账号间分配请求，降低单个账号繁忙时的影响。',
+        pricing: '按量计费', pricingText: '按模型和用量计算费用，每次调用的开销都能核对。',
+        protocol: '原生协议', protocolText: '同一网关支持 Messages、Responses、Gemini 和 Chat Completions。',
+        billing: '账户余额', billingText: '在控制台查看可用余额和消费记录，按项目安排预算。',
+        payments: '在线充值', paymentsText: '选择站点支持的支付方式充值，在订单中查看支付状态。',
+        logs: '请求明细', logsText: '逐条查看请求使用的模型、Token 数量、响应耗时和费用。',
+        control: '密钥管理', controlText: '给不同项目分配独立密钥，分别设置分组、额度和有效期。'
+      },
+      steps: {
+        label: '上手', title: '三步即可开始',
+        account: '注册账号', accountText: '创建账号，登录后进入控制台。',
+        login: '登录账号', loginText: '使用已有账号打开控制台。',
+        key: '创建密钥', keyText: '选择可用分组，为项目创建一把独立的 API Key。',
+        fund: '充值并创建密钥', fundText: '为账户充值，选择分组并设置密钥额度。',
+        connect: '连接你的 Agent', connectText: '填入 Base URL 和密钥，在熟悉的工具中发起第一次请求。'
+      },
+      finish: {
+        label: '开始使用', title: '一个网关，连接所有编程 Agent',
+        intro: '在 {site} 创建第一把密钥，接入你常用的编程工具。'
+      }
+    },
     endpointCard: {
       label: 'API 接入地址',
       copy: '复制',
@@ -31,7 +82,7 @@ export default {
       error: '连接失败',
       timeout: '已超时',
       fallbackName: '默认接入',
-      fallbackDesc: '兼容 OpenAI / Anthropic 协议，直接替换 Base URL 即可使用。'
+      fallbackDesc: '兼容 OpenAI 和 Anthropic 协议'
     },
     tags: {
       subscriptionToApi: '订阅转 API',

@@ -1,0 +1,96 @@
+/* Shared by the built-in landing page and the full-page auth forms only. */
+.public-page {
+  --line: rgb(174 212 255 / 15%);
+  --copy: #c6d6ed;
+  --muted: #9eafc9;
+  --ice: #8deaff;
+  --public-action: linear-gradient(112deg, #bafaff, #87deff 56%, #90c7ff);
+  color: #f6faff;
+  background-color: #040916;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+}
+
+.public-page ::selection { background: #61cfff52; color: white; }
+.public-page :is(a, button, summary, pre):focus-visible {
+  outline: 2px solid var(--ice);
+  outline-offset: 3px;
+}
+
+.public-page .brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+  font-size: 21px;
+  font-weight: 680;
+  line-height: 1.25;
+  letter-spacing: -.045em;
+  color: #f8fbff;
+}
+.public-page .brand img {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 11px;
+  object-fit: contain;
+}
+.public-page .language {
+  position: relative;
+  display: flex;
+  align-items: center;
+  color: var(--copy);
+}
+.public-page .language > svg {
+  position: absolute;
+  left: 10px;
+  pointer-events: none;
+  z-index: 1;
+}
+.public-page .language button[title] {
+  color: inherit;
+  padding: 10px 9px 10px 32px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+.public-page .language button[title] span:first-child { display: none; }
+.public-page .language button[title] span + span { display: inline; }
+.public-page .language button[title] svg { color: inherit; }
+.public-page .language .absolute.z-50 {
+  background: #0d1b30;
+  border-color: var(--line);
+  border-radius: 12px;
+  box-shadow: 0 16px 36px -10px #000a;
+  padding: 4px;
+}
+.public-page .language .absolute.z-50 button { color: var(--copy); border-radius: 8px; }
+.public-page .language .absolute.z-50 button svg { color: var(--ice); }
+.public-page .language button:hover { background-color: #b8dfff14; color: white; }
+
+.public-page :is(.public-panel, .glass-panel) {
+  position: relative;
+  background:
+    radial-gradient(ellipse 95% 140% at 0 0, #588aca21, transparent 75%),
+    linear-gradient(120deg, #101f36c9, #081329db 72%, #101e37ce);
+  border: 1px solid #bbdcff30;
+  box-shadow: inset 0 1px 0 #ffffff0a, 0 22px 65px -26px #000b, 0 3px 12px -5px #0004;
+  -webkit-backdrop-filter: blur(26px);
+  backdrop-filter: blur(26px);
+}
+.public-page :is(.public-panel, .glass-panel)::before {
+  content: '';
+  position: absolute;
+  inset: 0 6% auto;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, #bcf0ff82 28%, #93bdff33 60%, transparent);
+}
+
+@media (max-width: 767px) {
+  .public-page .brand { font-size: 18px; gap: 7px; }
+  .public-page .brand img { width: 32px; height: 32px; border-radius: 10px; }
+}
+@media (max-width: 400px) {
+  .landing .language button[title] span + span { display: none; }
+}

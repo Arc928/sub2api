@@ -219,6 +219,7 @@ export default {
   // Auth
   auth: {
     welcomeBack: 'Welcome Back',
+    backToHome: 'Back to home',
     signInToAccount: 'Sign in to your account to continue',
     signIn: 'Sign In',
     signingIn: 'Signing in...',

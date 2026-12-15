@@ -9,15 +9,17 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+  const authArt = canvas.hasAttribute('data-auth-art');
 
   const config = {
     /* —— 图案：把文字/SVG path 栅格化成点阵，粒子数 = 采样点数 —— */
-    patternScale: 0.28,   // 字号 = min(画布宽,高) * 该系数
+    patternScale: authArt ? 0.42 : 0.28, // 字号 = min(画布宽,高) * 该系数
     patternCX: 0.755,     // 图案中心（画布比例）。右侧 y<419 是终端卡片上方的空档
     patternCY: 0.30,
     sampleStep: 3,        // 栅格采样步长(px)，越小越密
     maxParticles: lightweight ? 1200 : 2800,
     jitter: 0.7,          // 点位抖动，避免点阵过于死板
+    initialSpread: 45,
     patternInterval: 6000, // 图案轮换周期(ms)
 
     /* —— 形变：切换图案时先向外炸开(burst)，再柔和聚拢(gather)，最后恢复常态 ——
@@ -54,24 +56,24 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
   };
 
   /* ---------------- 可轮换的图案 ----------------
-     AI 字样 + data.js 里烘焙的各厂商官方 SVG path（window.TJG_SVGS）。
+     首页默认轮换厂商图标，认证页通过 data-patterns 指定自己的顺序。
      厂商 SVG 的 viewBox 有 256 系列与 24 系列两种，rasterizePath 会统一
      按 max(vw,vh) 缩放到同一显示尺寸，避免大小不一。 */
-  const patternList = [{ type: 'text', text: 'AI', label: 'AI' }];
-  (function collectVendorPatterns() {
-    const svgs = window.TJG_SVGS;
-    if (!svgs) return;
-    ['openai', 'claude', 'gemini', 'grok', 'deepseek', 'minimax', 'moonshot', 'nvidia', 'zhipu']
-      .forEach((k) => {
-        const s = svgs[k];
-        if (s && s.path) {
-          patternList.push({
-            type: 'path', vendor: k, label: s.label || k,
-            path: s.path, viewBox: s.viewBox || [0, 0, 24, 24],
-          });
-        }
-      });
-  })();
+  const patternList = [];
+  const patternNames = canvas.dataset.patterns || 'openai gemini grok';
+  for (const name of patternNames.split(' ')) {
+    if (name === 'ai') {
+      patternList.push({ type: 'text', text: 'AI', label: 'AI' });
+      continue;
+    }
+    const svg = window.TJG_SVGS?.[name];
+    if (!svg?.path) continue;
+    patternList.push({
+      type: 'path', vendor: name, label: svg.label || name,
+      path: svg.path, viewBox: svg.viewBox || [0, 0, 24, 24],
+    });
+  }
+  if (!patternList.length) return;
 
   let width = 0, height = 0, dpr = 1;
   let particles = [];
@@ -92,27 +94,52 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
     c.width = c.height = s;
     const g = c.getContext('2d');
     const grd = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-    grd.addColorStop(0.00, 'rgba(' + rgb + ',1)');
-    grd.addColorStop(0.16, 'rgba(' + rgb + ',0.90)');
-    grd.addColorStop(0.38, 'rgba(' + rgb + ',0.26)');
-    grd.addColorStop(0.72, 'rgba(' + rgb + ',0.05)');
-    grd.addColorStop(1.00, 'rgba(' + rgb + ',0)');
+    if (authArt) {
+      grd.addColorStop(0, '#fff');
+      grd.addColorStop(0.23, '#e6faff');
+      grd.addColorStop(0.39, '#9fddff70');
+      grd.addColorStop(0.65, '#59adff14');
+      grd.addColorStop(1, '#59adff00');
+    } else {
+      grd.addColorStop(0.00, 'rgba(' + rgb + ',1)');
+      grd.addColorStop(0.16, 'rgba(' + rgb + ',0.90)');
+      grd.addColorStop(0.38, 'rgba(' + rgb + ',0.26)');
+      grd.addColorStop(0.72, 'rgba(' + rgb + ',0.05)');
+      grd.addColorStop(1.00, 'rgba(' + rgb + ',0)');
+    }
     g.fillStyle = grd;
     g.fillRect(0, 0, s, s);
     return c;
   }
-  const lightSprite = createGlowSprite('50,105,185');
   const darkSprite = createGlowSprite('255,255,255');
+  const lightSprite = authArt ? darkSprite : createGlowSprite('50,105,185');
   let dark = document.documentElement.classList.contains('dark');
 
   /* ---------------- 尺寸 ---------------- */
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, lightweight ? 1.25 : 2);
+    const nextDpr = Math.min(window.devicePixelRatio || 1, lightweight && !authArt ? 1.25 : 2);
     /* 画布现在由 CSS(inset:0) 撑到首屏容器大小，按实际盒模型取尺寸，
        避免 100vw 与 innerWidth 在出现滚动条时不一致。 */
     const rect = canvas.getBoundingClientRect();
-    width = Math.round(rect.width) || window.innerWidth;
-    height = Math.round(rect.height) || window.innerHeight;
+    const nextWidth = Math.round(rect.width) || window.innerWidth;
+    const nextHeight = Math.round(rect.height) || window.innerHeight;
+    // 移动端弹出键盘时窗口可能缩放，徽标大小未变就不重置粒子。
+    if (authArt && width === nextWidth && height === nextHeight && dpr === nextDpr) return;
+    dpr = nextDpr;
+    width = nextWidth;
+    height = nextHeight;
+    if (authArt) {
+      // 登录页从桌面插画缩到手机徽标时，缩小光点并加密采样，保留细笔画。
+      const side = Math.min(width, height);
+      const scale = Math.min(1, side / 380);
+      config.sampleStep = side < 300 ? 1 : 2;
+      config.maxParticles = Math.min(2600, Math.round(side * Math.max(450, side) / 145));
+      config.baseRadius = 0.27 + scale * 0.45;
+      config.jitter = 1.1 * scale;
+      config.initialSpread = 30 * scale;
+      config.mouseRadius = 22 * scale;
+      config.burstSpeed = 3.5 * scale;
+    }
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -161,8 +188,11 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
 
     const ox = (minX + maxX) / 2;   // 按墨迹真实中心对齐
     const oy = (minY + maxY) / 2;
+    // 登录页的文字与图标使用接近的外框，避免不同系统字体的字高差异。
+    const sx = authArt ? fontPx * 0.98 / Math.max(1, maxX - minX) : 1;
+    const sy = authArt ? fontPx * 0.91 / Math.max(1, maxY - minY) : 1;
     const pts = [];
-    for (let i = 0; i < raw.length; i += 2) pts.push({ x: raw[i] - ox, y: raw[i + 1] - oy });
+    for (let i = 0; i < raw.length; i += 2) pts.push({ x: (raw[i] - ox) * sx, y: (raw[i + 1] - oy) * sy });
     return pts;
   }
 
@@ -214,71 +244,19 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
     return pts;
   }
 
-  /* ---------------- 取某个图案的采样点 ---------------- */
-  /* ---------------- 图案中心：优先落在右侧终端卡片上方的空白带 ----------------
-     粒子压在卡片上会被玻璃背景透出来显得脏，也会被卡片裁掉一半。
-     这里读卡片实际位置，把图案放到它上方那条空白带的中心并水平对齐卡片；
-     上方空间不够（窄屏竖排、或卡片几乎顶到头）就退回默认比例。 */
-  function patternCenter(size) {
-    const narrow = width < 768;
-    const fallback = {
-      cx: width * (narrow ? 0.5 : config.patternCX),
-      cy: height * config.patternCY,
-      scale: 1,
-    };
-    const card = document.querySelector('[data-home-endpoint]');
-    const heroEl = document.querySelector('[data-home-hero]');
-    if (!card || !heroEl || narrow) return fallback;
-
-    const cRect = canvas.getBoundingClientRect();
-    const r = card.getBoundingClientRect();
-    const hRect = heroEl.getBoundingClientRect();
-    const cardTop = r.top - cRect.top;                  // 卡片上沿（画布坐标）
-    /* 空白带上沿 = hero 内容区顶部（padding-top 之后），不是画布顶端，
-       否则图案会被顶到 header 底下。 */
-    const contentTop = (hRect.top - cRect.top) +
-                       (parseFloat(getComputedStyle(heroEl).paddingTop) || 0);
-    const cardCX = r.left - cRect.left + r.width / 2;   // 卡片水平中心
-    const band = cardTop - contentTop;                  // 空白带高度
-
-    if (band < 80) return fallback;                     // 窄到放不下，退回默认
-
-    let scale = 1;
-    if (band < size * 1.12) scale = Math.max(0.5, band / (size * 1.12));
-
-    return { cx: cardCX, cy: contentTop + band / 2, scale };
-  }
-
+  // 独立画布居中绘制，铺满视口的背景保留原位置与比例。
   function samplePattern(idx) {
     const pat = patternList[idx] || patternList[0];
-    const base = Math.min(width, height) * config.patternScale;
-    const c = patternCenter(base);
-    const fontPx = base * c.scale;
-    let pts;
-    if (pat.type === 'path') {
-      pts = rasterizePath(pat.path, pat.viewBox, config.sampleStep, fontPx);
-    } else {
-      pts = rasterizeText(pat.text, fontPx, config.sampleStep);
-    }
-    /* 硬约束：粒子不得压到终端卡片（首次打开 AI 字样最明显）。
-       不管上面走的是空白带路径还是比例回退路径，最后统一夹紧：
-       最低点若越过「卡片上沿 - 12px 气口」，以图案中心为锚整体缩放；
-       中心本身太低就再上移兜底。 */
-    const cardEl = document.querySelector('[data-home-endpoint]');
-    if (cardEl && pts.length && width >= 768) {
-      const cRect = canvas.getBoundingClientRect();
-      const maxY = cardEl.getBoundingClientRect().top - cRect.top - 12;
-      const lowest = Math.max.apply(null, pts.map((p) => p.y));
-      let cyAdj = c.cy;
-      if (cyAdj + lowest > maxY) {
-        const k = Math.max(0.4, (maxY - cyAdj) / lowest);
-        if (k < 1) pts = pts.map((p) => ({ x: p.x * k, y: p.y * k }));
-        const newLowest = lowest * k;
-        if (cyAdj + newLowest > maxY) cyAdj = maxY - newLowest;
-      }
-      return { pts, cx: c.cx, cy: cyAdj };
-    }
-    return { pts, cx: c.cx, cy: c.cy };
+    const orbit = canvas.hasAttribute('data-orbit');
+    const fontPx = Math.min(width, height) * (orbit ? 0.4 : config.patternScale);
+    const pts = pat.type === 'path'
+      ? rasterizePath(pat.path, pat.viewBox, config.sampleStep, fontPx)
+      : rasterizeText(pat.text, fontPx, config.sampleStep);
+    return {
+      pts,
+      cx: width * (authArt || orbit || width < 768 ? 0.5 : config.patternCX),
+      cy: height * (authArt || orbit ? 0.5 : config.patternCY),
+    };
   }
 
   /* ---------------- 点数归一化：始终凑满 maxParticles ----------------
@@ -337,7 +315,8 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
 
   function switchPattern(nextIdx) {
     if (!particles.length) { patternIndex = nextIdx; initTargets(); return; }
-    const oldTargets = targets;
+    // 轮换后粒子与 targets 下标不再对应。登录动画按当前点位配对，避免反复穿越中心。
+    const oldTargets = authArt ? particles.map(p => p.target) : targets;
     const newTargets = buildTargets(nextIdx);
     patternIndex = nextIdx;
     if (!newTargets.length) return;
@@ -375,8 +354,8 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
     constructor(index) {
       const t = targets[index % targets.length];
       this.target = t;
-      this.x = t.cx + t.dx + (Math.random() - 0.5) * 45;
-      this.y = t.cy + t.dy + (Math.random() - 0.5) * 45;
+      this.x = t.cx + t.dx + (Math.random() - 0.5) * config.initialSpread;
+      this.y = t.cy + t.dy + (Math.random() - 0.5) * config.initialSpread;
       this.vx = 0;
       this.vy = 0;
       this.radius = config.baseRadius + Math.random() * 0.5;
@@ -448,8 +427,10 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
       const R = config.mouseRadius;
       const proximity = mouseOn > 0 ? Math.max(0, 1 - dist / (R * 1.6)) * mouseOn : 0;
 
-      // 点阵很密，单颗压低一点，靠 lighter 叠加出实体感而不是糊成一团
-      const alpha = Math.min(1, 0.22 + this.brightness * 0.30 + proximity * 0.50);
+      // 登录页使用高亮单点，深色背景的旧点阵仍用低透明度叠加。
+      const alpha = authArt
+        ? Math.min(1, 0.48 + this.brightness * 0.49 + proximity * 0.22)
+        : Math.min(1, 0.22 + this.brightness * 0.30 + proximity * 0.50);
       const size = (this.radius * config.glowScale) * (1 + proximity * 0.55);
 
       ctx.globalAlpha = alpha;
@@ -480,7 +461,7 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
 
     ctx.clearRect(0, 0, width, height);
     dark = document.documentElement.classList.contains('dark');
-    ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
+    ctx.globalCompositeOperation = dark && !authArt ? 'lighter' : 'source-over';
 
     for (let i = 0; i < particles.length; i++) {
       particles[i].update(time);
@@ -519,7 +500,9 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
   window.addEventListener('resize', resize, { signal: listeners.signal });
 
   resize();
+  if (particles.length) canvas.dataset.ready = 'true';
   function dispose() {
+    delete canvas.dataset.ready;
     listeners.abort();
     clearTimeout(idleTimer);
   }

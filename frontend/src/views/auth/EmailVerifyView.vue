@@ -1,12 +1,9 @@
 <template>
   <AuthLayout home-background>
-    <div class="space-y-6">
-      <!-- Title -->
-      <div class="text-center">
-        <h2 class="text-2xl font-bold text-gray-900 dark:text-white">
-          {{ t('auth.verifyYourEmail') }}
-        </h2>
-        <p class="mt-2 text-sm text-gray-500 dark:text-[#dce6f3]">
+    <div class="auth-content">
+      <div class="auth-heading">
+        <h1>{{ t('auth.verifyYourEmail') }}</h1>
+        <p v-if="hasRegisterData">
           {{ t('auth.sendCodeDesc') }}
           <span class="break-words font-medium text-gray-700 dark:text-white">{{ email }}</span>
         </p>
@@ -15,13 +12,13 @@
       <!-- No Data Warning -->
       <div
         v-if="!hasRegisterData"
-        class="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-800/50 dark:bg-amber-900/20"
+        class="auth-notice warning p-4"
       >
         <div class="flex items-start gap-3">
           <div class="flex-shrink-0">
-            <Icon name="exclamationCircle" size="md" class="text-amber-500" />
+            <Icon name="exclamationCircle" size="md" aria-hidden="true" />
           </div>
-          <div class="text-sm text-amber-700 dark:text-amber-400">
+          <div class="text-sm">
             <p class="font-medium">{{ t('auth.sessionExpired') }}</p>
             <p class="mt-1">{{ t('auth.sessionExpiredDesc') }}</p>
           </div>
@@ -29,7 +26,7 @@
       </div>
 
       <!-- Verification Form -->
-      <form v-else @submit.prevent="handleVerify" class="space-y-5">
+      <form v-else @submit.prevent="handleVerify" class="auth-form">
         <!-- Verification Code Input -->
         <div>
           <label for="code" class="input-label text-center">
@@ -44,20 +41,20 @@
             inputmode="numeric"
             maxlength="6"
             :disabled="isLoading"
-            class="input py-3 text-center font-mono text-xl tracking-[0.5em] dark:bg-[#0f1b30] dark:placeholder:text-[#9fb0c8]"
+            class="input verification-code text-center font-mono"
             :class="{ 'input-error': errors.code }"
             placeholder="000000"
           />
-          <p class="input-hint text-center dark:text-[#dce6f3]">{{ t('auth.verificationCodeHint') }}</p>
+          <p class="input-hint text-center">{{ t('auth.verificationCodeHint') }}</p>
         </div>
 
         <!-- Code Status -->
         <div
           v-if="codeSent"
-          class="flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2 dark:bg-green-900/20"
+          class="auth-notice success flex items-center gap-2 px-3 py-2"
         >
-          <Icon name="checkCircle" size="sm" class="shrink-0 text-green-600 dark:text-green-400" />
-          <p class="text-sm text-green-700 dark:text-green-400">
+          <Icon name="checkCircle" size="sm" class="shrink-0" aria-hidden="true" />
+          <p class="text-sm">
             {{ t('auth.codeSentSuccess') }}
           </p>
         </div>
@@ -66,6 +63,7 @@
         <div v-if="actionCaptchaEnabled || (turnstileEnabled && showResendTurnstile)">
           <TurnstileWidget
             ref="turnstileRef"
+            turnstile-theme="dark"
             :site-key="turnstileSiteKey"
             :turnstile-enabled="turnstileEnabled"
             :turnstile-site-key="turnstileSiteKey"
@@ -85,6 +83,7 @@
         <div v-if="pendingOAuthCreateCaptchaEnabled" class="space-y-2">
           <TurnstileWidget
             ref="createAccountTurnstileRef"
+            turnstile-theme="dark"
             :site-key="turnstileSiteKey"
             :turnstile-enabled="turnstileEnabled"
             :turnstile-site-key="turnstileSiteKey"
@@ -109,7 +108,7 @@
         >
           <svg
             v-if="isLoading"
-            class="-ml-1 mr-2 h-4 w-4 animate-spin text-white"
+            class="h-4 w-4 animate-spin"
             fill="none"
             viewBox="0 0 24 24"
           >
@@ -127,7 +126,7 @@
               d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
             ></path>
           </svg>
-          <Icon v-else name="checkCircle" size="md" class="mr-2" />
+          <Icon v-else name="checkCircle" size="md" />
           {{ isLoading ? t('auth.verifying') : t('auth.verifyAndCreate') }}
         </button>
 
@@ -164,7 +163,7 @@
     <template #footer>
       <button
         @click="handleBack"
-        class="inline-flex items-center gap-2 font-medium text-primary-600 transition-colors hover:text-primary-500 dark:text-white dark:hover:text-[#bfdbfe]"
+        class="inline-flex items-center gap-2"
       >
         <Icon name="arrowLeft" size="sm" />
         {{ t('auth.backToRegistration') }}

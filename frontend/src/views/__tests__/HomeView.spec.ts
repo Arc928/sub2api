@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 
+import HomeSectionNav from '@/components/home/HomeSectionNav.vue'
 import HomeView from '../HomeView.vue'
 
 const { appStore, authStore } = vi.hoisted(() => ({
@@ -11,6 +12,7 @@ const { appStore, authStore } = vi.hoisted(() => ({
     docUrl: '',
     publicSettingsLoaded: true,
     fetchPublicSettings: vi.fn(),
+    showSuccess: vi.fn(),
   },
   authStore: {
     isAuthenticated: false,
@@ -90,6 +92,7 @@ describe('HomeView', () => {
 
     expect(wrapper.get('#custom-home').text()).toBe('Custom home')
     expect(wrapper.find('[data-testid="home-page"]').exists()).toBe(false)
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
   })
 
   it('renders custom URL content ahead of the built-in home', () => {
@@ -118,6 +121,82 @@ describe('HomeView', () => {
 
   it('links unauthenticated visitors to login', () => {
     expect(homeDestination(mountHome({ compact_home_enabled: true }))).toBe('/login')
+  })
+
+  it('links the section navigation to each part of the guide in order', () => {
+    const wrapper = mountHome()
+    const destinations = wrapper.findAll('nav[aria-label="home.guide.nav"] a').map(a => a.attributes('href'))
+    expect(destinations).toEqual(['#overview', '#quickstart', '#routing', '#usage', '#capabilities', '#steps', '#finish'])
+    destinations.forEach(id => expect(wrapper.find(id).exists()).toBe(true))
+    expect(wrapper.findAll('#usage details')).toHaveLength(5)
+    expect(wrapper.get('#usage').text()).toContain('home.guide.usage.sample')
+    expect(wrapper.findAll('#capabilities h3')).toHaveLength(6)
+    expect(wrapper.findAll('#steps h3')).toHaveLength(3)
+  })
+
+  it('highlights the same location in the header and section navigation', async () => {
+    const wrapper = mountHome()
+    const nav = wrapper.getComponent(HomeSectionNav)
+    const current = 'a[aria-current="location"]'
+    expect(nav.get(current).attributes('href')).toBe('#overview')
+    expect(wrapper.find('#home-menu ' + current).exists()).toBe(false)
+
+    nav.vm.$emit('change', 'usage')
+    await flushPromises()
+    expect(nav.get(current).attributes('href')).toBe('#usage')
+    expect(wrapper.get('#home-menu ' + current).attributes('href')).toBe('#usage')
+    wrapper.unmount()
+  })
+
+  it('shares one fixed background across sections and keeps particles inside the hero', () => {
+    const wrapper = mountHome()
+    expect(wrapper.findAll('canvas.fluid-bg')).toHaveLength(1)
+    expect(wrapper.find('.landing-backdrop.fixed canvas.fluid-bg').exists()).toBe(true)
+    expect(wrapper.find('#overview canvas[data-orbit]').exists()).toBe(true)
+    expect(wrapper.findAll('canvas')).toHaveLength(2)
+  })
+
+  it('collapses the mobile menu when a section is selected', async () => {
+    const wrapper = mountHome()
+    const toggle = wrapper.get('[aria-controls="home-menu"]')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    await wrapper.get('#home-menu a[href="#routing"]').trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+  })
+
+  it('switches and copies examples using the correct gateway path for each client', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('isSecureContext', true)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const wrapper = mountHome({ api_base_url: 'https://example.test/proxy/v1/' })
+    const clients = wrapper.findAll('#quickstart button[aria-pressed]')
+    const code = () => wrapper.get('#quickstart code').text()
+    expect(code()).toContain("ANTHROPIC_BASE_URL='https://example.test/proxy'")
+    await clients[1].trigger('click')
+    expect(code()).toContain('base_url = "https://example.test/proxy/v1"')
+    await clients[2].trigger('click')
+    expect(code()).toContain("GOOGLE_GEMINI_BASE_URL='https://example.test/proxy'")
+    await clients[3].trigger('click')
+    expect(code()).toContain('base_url="https://example.test/proxy/v1"')
+    await wrapper.get('#quickstart button:not([aria-pressed])').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith(code())
+  })
+
+  it.each([true, false])('respects registration, payment and navigation settings (%s)', enabled => {
+    const wrapper = mountHome({
+      registration_enabled: enabled,
+      payment_enabled: enabled,
+      channel_monitor_enabled: enabled,
+      affiliate_enabled: enabled,
+    })
+    const links = wrapper.findAllComponents(RouterLinkStub).map(link => link.props('to'))
+    for (const path of ['/register', '/monitor', '/affiliate']) {
+      expect(links.includes(path)).toBe(enabled)
+    }
+    expect(wrapper.get('#steps').text()).toContain(enabled ? 'home.guide.steps.fund' : 'home.guide.steps.key')
+    expect(wrapper.get('#capabilities').text()).toContain(enabled ? 'home.guide.capabilities.payments' : 'home.guide.capabilities.billing')
   })
 
   it('links authenticated users to their dashboard', () => {
@@ -260,19 +339,23 @@ describe('HomeView', () => {
     expect(wrapper.get('[role="status"]').text()).toBe('home.endpointCard.error')
   })
 
-  it('keeps light mode for first-time visitors when system prefers light', () => {
-    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList)
-
-    mountHome()
-
-    expect(document.documentElement.classList.contains('dark')).toBe(false)
-  })
-
-  it('enables dark mode for first-time visitors when system prefers dark', () => {
-    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList)
-
-    mountHome()
+  it('shows only dark mode on the built-in home without changing the saved theme', () => {
+    localStorage.setItem('theme', 'light')
+    const wrapper = mountHome()
 
     expect(document.documentElement.classList.contains('dark')).toBe(true)
+    expect(wrapper.find('[title="home.switchToLight"], [title="home.switchToDark"]').exists()).toBe(false)
+    wrapper.unmount()
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    expect(localStorage.getItem('theme')).toBe('light')
+  })
+
+  it('preserves an existing dark theme when leaving the home page', () => {
+    document.documentElement.classList.add('dark')
+    const wrapper = mountHome()
+
+    wrapper.unmount()
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    expect(localStorage.getItem('theme')).toBeNull()
   })
 })

@@ -3,6 +3,7 @@
     v-if="turnstileEnabled && turnstileSiteKey"
     ref="turnstileRef"
     :site-key="turnstileSiteKey"
+    :theme="turnstileTheme"
     @verify="(token) => emit('verify', token, '')"
     @expire="emit('expire')"
     @error="emit('error')"
@@ -42,6 +43,7 @@ const props = defineProps<{
   siteKey?: string
   turnstileEnabled: boolean
   turnstileSiteKey: string
+  turnstileTheme?: 'light' | 'dark' | 'auto'
   tencentEnabled: boolean
   tencentAppId: string
   tencentRegion?: string

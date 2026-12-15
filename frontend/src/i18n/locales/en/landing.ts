@@ -16,12 +16,63 @@ export default {
     goToDashboard: 'Go to Dashboard',
     // User-focused value proposition
     heroSubtitle: 'One Key, All AI Models',
-    heroDescription: 'No need to manage multiple subscriptions. Access Claude, GPT, Gemini and more with a single API key',
-    // Sky-glass hero (compact-home)
-    heroEyebrow: 'Enterprise · AI Gateway',
-    heroTitleLine1: 'Smart Routing',
-    heroTitleLine2: 'Rock-Solid',
-    heroTitleLine3: 'Pay As You Go',
+    heroEyebrow: 'AI API GATEWAY',
+    heroTitleLine1: 'One API key',
+    heroTitleLine2: 'for every',
+    heroTitleLine3: 'coding agent',
+    heroDescription: 'Connect Claude Code, Codex, Gemini CLI and OpenAI-compatible clients to {site}. Route requests through one gateway and pay for what you use.',
+    guide: {
+      nav: 'Page navigation', status: 'Status', affiliate: 'Partners', models: 'Models', browse: 'Browse models',
+      start: 'View setup', supported: 'Supports', compatible: 'OpenAI-compatible clients',
+      quickstart: {
+        label: 'Connect', title: 'Change the URL.', accent: 'Keep your workflow.',
+        intro: 'Set the gateway URL and key in your preferred tool. Keep your project code and workflow intact.',
+        one: 'Messages, Responses, Gemini and Chat Completions',
+        two: 'One gateway, with model access determined by the key’s group',
+        three: 'Keep tool calls and streaming responses',
+        client: 'Client', terminal: 'Terminal', hint: 'Replace sk-... with a key from your dashboard before running the example.',
+        codexHint: 'Merge into ~/.codex/config.toml and set GATEWAY_API_KEY in your terminal before starting Codex.'
+      },
+      routing: {
+        label: 'Routing', title: 'Switch channels.', accent: 'Keep your settings.',
+        intro: 'Send requests to a single gateway. The path identifies the protocol and the key’s group determines the available channels.',
+        one: 'Use one address across protocols',
+        two: 'Switch compatible groups in the dashboard without rotating keys',
+        three: 'Limit, expire or disable each key independently',
+        diagram: 'Clients access model channels through one gateway', gateway: 'Gateway'
+      },
+      usage: {
+        label: 'Usage', title: 'Trace the cost', accent: 'of every request.',
+        intro: 'Review the model, group, time to first token and actual cost of each request.',
+        one: 'Track input, output, cache writes and cache reads separately',
+        two: 'Expand any request to inspect tokens and cost',
+        three: 'Filter by key, model or date range',
+        sample: 'Sample data', recent: 'Last 5 requests', latency: 'First token',
+        input: 'Input', output: 'Output', read: 'Cache read', write: 'Cache write', details: 'Check key usage'
+      },
+      capabilities: {
+        label: 'Capabilities', title: 'Built for teams that ship with agents',
+        availability: 'Availability', availabilityText: 'Spread requests across available upstream accounts when one gets busy.',
+        pricing: 'Usage pricing', pricingText: 'Review the cost of each call based on the model and actual usage.',
+        protocol: 'Native protocols', protocolText: 'Use Messages, Responses, Gemini and Chat Completions through a single gateway.',
+        billing: 'Account balance', billingText: 'Check available funds and spending history to plan project budgets.',
+        payments: 'Online top-ups', paymentsText: 'Choose an available payment method and track your payment in order history.',
+        logs: 'Request logs', logsText: 'See the model, token counts, latency and cost for every call.',
+        control: 'Key management', controlText: 'Give each project its own key, group, spending cap and expiration date.'
+      },
+      steps: {
+        label: 'Get started', title: 'Get started in three steps',
+        account: 'Create an account', accountText: 'Register and sign in to open the dashboard.',
+        login: 'Sign in', loginText: 'Open the dashboard with your existing account.',
+        key: 'Create a key', keyText: 'Choose an available group and create a dedicated API key for your project.',
+        fund: 'Top up and create a key', fundText: 'Add funds, select a group and set a spending limit for your key.',
+        connect: 'Connect your agent', connectText: 'Set the base URL and key, then send your first request from your favorite tool.'
+      },
+      finish: {
+        label: 'Start now', title: 'One gateway for all your coding agents',
+        intro: 'Create your first key on {site} and connect the coding tools you already use.'
+      }
+    },
     endpointCard: {
       label: 'API Endpoint',
       copy: 'Copy',
@@ -31,7 +82,7 @@ export default {
       error: 'Failed',
       timeout: 'Timed out',
       fallbackName: 'Default',
-      fallbackDesc: 'Use this base URL with any OpenAI / Anthropic-compatible client.'
+      fallbackDesc: 'OpenAI and Anthropic compatible'
     },
     tags: {
       subscriptionToApi: 'Subscription to API',

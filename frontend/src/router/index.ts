@@ -3,6 +3,7 @@
  * Defines all application routes with lazy loading and navigation guards
  */
 
+import { nextTick } from 'vue'
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
@@ -755,7 +756,22 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
-  scrollBehavior(_to, _from, savedPosition) {
+  async scrollBehavior(to, from, savedPosition) {
+    // The initial navigation finishes before the app is mounted. Wait for the
+    // landing sections to exist and honor their sticky-header offset.
+    if (to.name === 'Home' && to.hash) {
+      await nextTick()
+      const section = document.getElementById(to.hash.slice(1))
+      if (section?.closest('.landing')) {
+        return {
+          el: section,
+          top: parseFloat(getComputedStyle(section).scrollMarginTop) || 0,
+          behavior: from.name === 'Home' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            ? 'smooth'
+            : 'instant',
+        }
+      }
+    }
     // Scroll to saved position when using browser back/forward
     if (savedPosition) {
       return savedPosition

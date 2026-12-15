@@ -11,7 +11,7 @@ describe('home effect lifecycle', () => {
   const fluid = vi.fn(() => ({ frame: fluidFrame, dispose: fluidCleanup }))
   const particles = vi.fn(() => ({ frame: particleFrame, dispose: particleCleanup }))
   let motion: EventTarget & { matches: boolean }
-  let setInView: (visible: boolean) => void
+  let setInView: (visible: boolean, canvas?: Element) => void
   const disconnect = vi.fn()
   const schedule = vi.fn((_frame: FrameRequestCallback) => 1)
   const cancel = vi.fn()
@@ -22,10 +22,16 @@ describe('home effect lifecycle', () => {
     motion = Object.assign(new EventTarget(), { matches: false })
     vi.stubGlobal('matchMedia', (query: string) => query.includes('reduced-motion') ? motion : { matches: false })
     vi.stubGlobal('IntersectionObserver', class {
-      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
-        setInView = (isIntersecting) => callback([{ isIntersecting }])
+      targets: Element[] = []
+      constructor(callback: (entries: { isIntersecting: boolean; target: Element }[]) => void) {
+        setInView = (isIntersecting, canvas) => callback(
+          (canvas ? [canvas] : this.targets).map(target => ({ target, isIntersecting })),
+        )
       }
-      observe() { setInView(true) }
+      observe(canvas: Element) {
+        this.targets.push(canvas)
+        setInView(true, canvas)
+      }
       disconnect = disconnect
     })
     vi.stubGlobal('requestAnimationFrame', schedule)
@@ -126,6 +132,20 @@ describe('home effect lifecycle', () => {
     motion.dispatchEvent(new Event('change'))
     expect(schedule).toHaveBeenCalledOnce()
     expect(disconnect).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the fixed fluid running while the hero particles scroll off screen', async () => {
+    const { particleCanvas } = await mountEffects()
+    await loadAll()
+    schedule.mock.calls[0][0](100)
+    setInView(false, particleCanvas.value!)
+    schedule.mock.calls[1][0](132)
+    expect(fluidFrame).toHaveBeenLastCalledWith(32)
+    expect(particleFrame).toHaveBeenCalledOnce()
+    expect(cancel).not.toHaveBeenCalled()
+    setInView(true, particleCanvas.value!)
+    schedule.mock.calls[2][0](164)
+    expect(particleFrame).toHaveBeenLastCalledWith(64)
   })
 
   it('pauses both layers offscreen or in a hidden tab and resumes without a clock jump', async () => {

@@ -38,7 +38,10 @@ export function useHomeEffects(
     const effects: Partial<Record<Layer, Effect>> = {}
     const started = new Set<Layer>()
     let disposed = false
-    let inView = typeof IntersectionObserver === 'undefined'
+    const visible = {
+      fluid: typeof IntersectionObserver === 'undefined',
+      particles: typeof IntersectionObserver === 'undefined',
+    }
     let contextLost = false
     let raf: number | undefined
     let lastTime: number | undefined
@@ -50,8 +53,8 @@ export function useHomeEffects(
       if (lastTime != null) elapsed += Math.min(now - lastTime, 50)
       lastTime = now
       raf = requestAnimationFrame(frame)
-      effects.fluid?.frame(elapsed)
-      effects.particles?.frame(elapsed)
+      if (visible.fluid) effects.fluid?.frame(elapsed)
+      if (visible.particles) effects.particles?.frame(elapsed)
     }
 
     function pause() {
@@ -60,15 +63,19 @@ export function useHomeEffects(
       lastTime = undefined
     }
 
-    function canAnimate() {
-      return !disposed && !reduced.matches && !document.hidden && inView
+    function canAnimate(kind: Layer) {
+      return !disposed && !reduced.matches && !document.hidden && visible[kind]
+        && !(kind === 'fluid' && contextLost)
     }
 
     function update() {
-      if (!canAnimate()) return pause()
-      if (!contextLost && !started.has('fluid')) void start('fluid')
-      if (!started.has('particles')) void start('particles')
-      if (!effects.fluid && !effects.particles) return pause()
+      let active = false
+      for (const kind of ['fluid', 'particles'] as const) {
+        if (!canAnimate(kind)) continue
+        if (!started.has(kind)) void start(kind)
+        if (effects[kind]) active = true
+      }
+      if (!active) return pause()
       if (raf == null) raf = requestAnimationFrame(frame)
     }
 
@@ -76,12 +83,11 @@ export function useHomeEffects(
       started.add(kind)
       try {
         if (kind === 'particles') {
-          // Vendor icons are optional; keep the AI particles if they fail to load.
-          await loadScript('/fluid/vendor-svgs.js').catch(() => undefined)
+          // Auth pages can still show the AI pattern when vendor icons are unavailable.
+          await loadScript('/fluid/vendor-svgs.js?v=2').catch(() => undefined)
         }
-        // v2 layers expose frame/dispose instead of owning their own animation loop.
-        await loadScript(`/fluid/${kind === 'fluid' ? 'fluid-bg' : 'particle-bg'}.js?v=2`)
-        if (!canAnimate() || (kind === 'fluid' && contextLost)) {
+        await loadScript(kind === 'fluid' ? '/fluid/fluid-bg.js?v=2' : '/fluid/particle-bg.js?v=6')
+        if (!canAnimate(kind)) {
           started.delete(kind)
           return
         }
@@ -105,10 +111,13 @@ export function useHomeEffects(
       contextLost = false
       update()
     }
-    const observer = inView ? null : new IntersectionObserver((entries) => {
-      inView = entries[entries.length - 1].isIntersecting
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        visible[entry.target === fluid ? 'fluid' : 'particles'] = entry.isIntersecting
+      }
       update()
     })
+    observer?.observe(fluid)
     observer?.observe(particles)
     document.addEventListener('visibilitychange', update)
     reduced.addEventListener?.('change', update)
