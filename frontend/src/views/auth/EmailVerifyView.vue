@@ -1,27 +1,22 @@
 <template>
-  <AuthLayout home-background>
+  <AuthLayout entry="email-verify" :settings="publicSettings">
     <div class="auth-content">
       <div class="auth-heading">
         <h1>{{ t('auth.verifyYourEmail') }}</h1>
         <p v-if="hasRegisterData">
           {{ t('auth.sendCodeDesc') }}
-          <span class="break-words font-medium text-gray-700 dark:text-white">{{ email }}</span>
+          <span class="break-words font-medium text-[var(--ink)]">{{ email }}</span>
         </p>
       </div>
 
       <!-- No Data Warning -->
-      <div
-        v-if="!hasRegisterData"
-        class="auth-notice warning p-4"
-      >
-        <div class="flex items-start gap-3">
-          <div class="flex-shrink-0">
-            <Icon name="exclamationCircle" size="md" aria-hidden="true" />
-          </div>
-          <div class="text-sm">
-            <p class="font-medium">{{ t('auth.sessionExpired') }}</p>
-            <p class="mt-1">{{ t('auth.sessionExpiredDesc') }}</p>
-          </div>
+      <div v-if="!hasRegisterData" role="status" class="auth-notice warning flex flex-col items-center gap-4 p-6 text-center">
+        <div class="notice-icon">
+          <Icon name="exclamationCircle" size="lg" aria-hidden="true" />
+        </div>
+        <div>
+          <h3 class="text-lg font-semibold">{{ t('auth.sessionExpired') }}</h3>
+          <p class="mt-2">{{ t('auth.sessionExpiredDesc') }}</p>
         </div>
       </div>
 
@@ -29,9 +24,20 @@
       <form v-else @submit.prevent="handleVerify" class="auth-form">
         <!-- Verification Code Input -->
         <div>
-          <label for="code" class="input-label text-center">
-            {{ t('auth.verificationCode') }}
-          </label>
+          <div class="flex flex-wrap items-baseline justify-between gap-x-2">
+            <label for="code" class="input-label">{{ t('auth.verificationCode') }}</label>
+            <button
+              type="button"
+              :disabled="countdown > 0 || isSendingCode || (turnstileEnabled && showResendTurnstile && !resendTurnstileToken)"
+              class="mb-2 text-[13px] font-medium text-[var(--accent)] enabled:hover:text-[var(--accent-light)] disabled:cursor-not-allowed disabled:text-[var(--muted)]"
+              @click="handleResendCode"
+            >
+              <span v-if="countdown > 0">{{ t('auth.resendCountdown', { countdown }) }}</span>
+              <span v-else-if="isSendingCode">{{ t('auth.sendingCode') }}</span>
+              <span v-else-if="captchaEnabled && !showResendTurnstile">{{ t('auth.clickToResend') }}</span>
+              <span v-else>{{ t('auth.resendCode') }}</span>
+            </button>
+          </div>
           <input
             id="code"
             v-model="verifyCode"
@@ -42,15 +48,18 @@
             maxlength="6"
             :disabled="isLoading"
             class="input verification-code text-center font-mono"
+            aria-describedby="code-hint"
+            :aria-invalid="!!errors.code"
             :class="{ 'input-error': errors.code }"
             placeholder="000000"
           />
-          <p class="input-hint text-center">{{ t('auth.verificationCodeHint') }}</p>
+          <p id="code-hint" class="input-hint">{{ t('auth.verificationCodeHint') }}</p>
         </div>
 
         <!-- Code Status -->
         <div
           v-if="codeSent"
+          role="status"
           class="auth-notice success flex items-center gap-2 px-3 py-2"
         >
           <Icon name="checkCircle" size="sm" class="shrink-0" aria-hidden="true" />
@@ -105,10 +114,12 @@
           type="submit"
           :disabled="isLoading || !verifyCode || (pendingOAuthCreateTurnstileRequired && !createAccountTurnstileToken)"
           class="btn btn-primary w-full"
+          :aria-busy="isLoading"
         >
           <svg
             v-if="isLoading"
             class="h-4 w-4 animate-spin"
+            aria-hidden="true"
             fill="none"
             viewBox="0 0 24 24"
           >
@@ -126,46 +137,20 @@
               d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
             ></path>
           </svg>
-          <Icon v-else name="checkCircle" size="md" />
           {{ isLoading ? t('auth.verifying') : t('auth.verifyAndCreate') }}
+          <Icon v-if="!isLoading" class="auth-arrow" name="arrowRight" size="sm" aria-hidden="true" />
         </button>
-
-        <!-- Resend Code -->
-        <div class="text-center">
-          <button
-            v-if="countdown > 0"
-            type="button"
-            disabled
-            class="btn btn-secondary text-sm"
-          >
-            {{ t('auth.resendCountdown', { countdown }) }}
-          </button>
-          <button
-            v-else
-            type="button"
-            @click="handleResendCode"
-            :disabled="
-              isSendingCode || (turnstileEnabled && showResendTurnstile && !resendTurnstileToken)
-            "
-            class="btn btn-secondary text-sm"
-          >
-            <span v-if="isSendingCode">{{ t('auth.sendingCode') }}</span>
-            <span v-else-if="captchaEnabled && !showResendTurnstile">
-              {{ t('auth.clickToResend') }}
-            </span>
-            <span v-else>{{ t('auth.resendCode') }}</span>
-          </button>
-        </div>
       </form>
     </div>
 
     <!-- Footer -->
     <template #footer>
       <button
+        type="button"
+        :class="hasRegisterData ? 'inline-flex items-center gap-2' : 'btn btn-primary w-full'"
         @click="handleBack"
-        class="inline-flex items-center gap-2"
       >
-        <Icon name="arrowLeft" size="sm" />
+        <Icon name="arrowLeft" size="sm" aria-hidden="true" />
         {{ t('auth.backToRegistration') }}
       </button>
     </template>
@@ -173,13 +158,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
+import { computed, ref, shallowRef, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { AuthLayout } from '@/components/layout'
 import Icon from '@/components/icons/Icon.vue'
 import TurnstileWidget from '@/components/CaptchaChallenge.vue'
 import { useAuthStore, useAppStore } from '@/stores'
+import type { PublicSettings } from '@/types'
 import {
   persistOAuthTokenContext,
   getPublicSettings,
@@ -266,7 +252,8 @@ const aliyunCaptchaEnabled = ref<boolean>(false)
 const aliyunCaptchaSceneId = ref<string>('')
 const aliyunCaptchaPrefix = ref<string>('')
 const aliyunCaptchaRegion = ref<string>('cn')
-const siteName = ref<string>('Sub2API')
+const publicSettings = shallowRef<PublicSettings>()
+const siteName = computed(() => publicSettings.value?.site_name || appStore.siteName || 'Sub2API')
 const registrationEmailSuffixWhitelist = ref<string[]>([])
 // 域名限量注册开关：开启时非白名单域名可注册 1 个账户（由后端判定），前端不做白名单预检。
 const emailDomainQuotaEnabled = ref<boolean>(false)
@@ -369,7 +356,7 @@ onMounted(async () => {
     aliyunCaptchaSceneId.value = settings.aliyun_captcha_scene_id || ''
     aliyunCaptchaPrefix.value = settings.aliyun_captcha_prefix || ''
     aliyunCaptchaRegion.value = settings.aliyun_captcha_region || 'cn'
-    siteName.value = settings.site_name || 'Sub2API'
+    publicSettings.value = settings
     registrationEmailSuffixWhitelist.value = normalizeRegistrationEmailSuffixWhitelist(
       settings.registration_email_suffix_whitelist || []
     )
@@ -790,16 +777,3 @@ function buildRegistrationErrorMessage(error: unknown, fallback: string): string
   return buildAuthErrorMessage(error, { fallback })
 }
 </script>
-
-<style scoped>
-.fade-enter-active,
-.fade-leave-active {
-  transition: all 0.3s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-  transform: translateY(-8px);
-}
-</style>

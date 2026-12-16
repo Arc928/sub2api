@@ -1,65 +1,27 @@
 <template>
-  <AuthLayout home-background>
+  <AuthLayout entry="reset-password">
     <div class="auth-content">
       <div class="auth-heading">
         <h1>{{ t('auth.resetPasswordTitle') }}</h1>
-        <p v-if="!isInvalidLink && !isSuccess">{{ t('auth.resetPasswordHint') }}</p>
+        <p v-if="!isInvalidLink && !isSuccess" class="text-balance">{{ t('auth.resetPasswordHint') }}</p>
       </div>
 
-      <!-- Invalid Link State -->
-      <div v-if="isInvalidLink" class="space-y-6">
-        <div class="auth-notice warning p-6">
-          <div class="flex flex-col items-center gap-4 text-center">
-            <div class="notice-icon">
-              <Icon name="exclamationCircle" size="lg" aria-hidden="true" />
-            </div>
-            <div>
-              <h3 class="text-lg font-semibold">
-                {{ t('auth.invalidResetLink') }}
-              </h3>
-              <p class="mt-2">
-                {{ t('auth.invalidResetLinkHint') }}
-              </p>
-            </div>
-          </div>
+      <div
+        v-if="isInvalidLink || isSuccess"
+        class="auth-notice flex flex-col items-center gap-4 p-6 text-center"
+        :class="isInvalidLink ? 'warning' : 'success'"
+        role="status"
+      >
+        <div class="notice-icon">
+          <Icon :name="isInvalidLink ? 'exclamationCircle' : 'checkCircle'" size="lg" aria-hidden="true" />
         </div>
-
-        <div class="text-center">
-          <router-link
-            to="/forgot-password"
-            class="inline-flex items-center gap-2"
-          >
-            {{ t('auth.requestNewResetLink') }}
-          </router-link>
-        </div>
-      </div>
-
-      <!-- Success State -->
-      <div v-else-if="isSuccess" class="space-y-6">
-        <div class="auth-notice success p-6">
-          <div class="flex flex-col items-center gap-4 text-center">
-            <div class="notice-icon">
-              <Icon name="checkCircle" size="lg" aria-hidden="true" />
-            </div>
-            <div>
-              <h3 class="text-lg font-semibold">
-                {{ t('auth.passwordResetSuccess') }}
-              </h3>
-              <p class="mt-2">
-                {{ t('auth.passwordResetSuccessHint') }}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div class="text-center">
-          <router-link
-            to="/login"
-            class="btn btn-primary inline-flex items-center gap-2"
-          >
-            <Icon name="login" size="md" />
-            {{ t('auth.signIn') }}
-          </router-link>
+        <div>
+          <h3 class="text-lg font-semibold">
+            {{ isInvalidLink ? t('auth.invalidResetLink') : t('auth.passwordResetSuccess') }}
+          </h3>
+          <p class="mt-2 text-balance">
+            {{ isInvalidLink ? t('auth.invalidResetLinkHint') : t('auth.passwordResetSuccessHint') }}
+          </p>
         </div>
       </div>
 
@@ -78,16 +40,17 @@
               type="email"
               readonly
               disabled
-              class="input pl-11 bg-gray-50 dark:bg-dark-700"
+              class="input pl-11"
             />
           </div>
         </div>
 
         <!-- New Password Input -->
         <div>
-          <label for="password" class="input-label">
-            {{ t('auth.newPassword') }}
-          </label>
+          <div class="flex flex-wrap items-baseline justify-between gap-x-2">
+            <label for="password" class="input-label">{{ t('auth.newPassword') }}</label>
+            <span id="password-hint" class="text-xs text-[var(--muted)]">{{ t('auth.passwordHint') }}</span>
+          </div>
           <div class="auth-field">
             <Icon name="lock" aria-hidden="true" />
             <input
@@ -98,17 +61,19 @@
               autocomplete="new-password"
               :disabled="isLoading"
               class="input pl-11 pr-12"
+              aria-describedby="password-hint"
+              :aria-invalid="!!errors.password"
               :class="{ 'input-error': errors.password }"
               :placeholder="t('auth.newPasswordPlaceholder')"
             />
             <button
               type="button"
+              :disabled="isLoading"
               :aria-label="showPassword ? t('auth.hidePassword') : t('auth.showPassword')"
               @click="showPassword = !showPassword"
               class="password-toggle"
             >
-              <Icon v-if="showPassword" name="eyeOff" size="md" />
-              <Icon v-else name="eye" size="md" />
+              <Icon :name="showPassword ? 'eyeOff' : 'eye'" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -128,17 +93,18 @@
               autocomplete="new-password"
               :disabled="isLoading"
               class="input pl-11 pr-12"
+              :aria-invalid="!!errors.confirmPassword"
               :class="{ 'input-error': errors.confirmPassword }"
               :placeholder="t('auth.confirmPasswordPlaceholder')"
             />
             <button
               type="button"
+              :disabled="isLoading"
               :aria-label="showConfirmPassword ? t('auth.hidePassword') : t('auth.showPassword')"
               @click="showConfirmPassword = !showConfirmPassword"
               class="password-toggle"
             >
-              <Icon v-if="showConfirmPassword" name="eyeOff" size="md" />
-              <Icon v-else name="eye" size="md" />
+              <Icon :name="showConfirmPassword ? 'eyeOff' : 'eye'" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -148,10 +114,12 @@
           type="submit"
           :disabled="isLoading"
           class="btn btn-primary w-full"
+          :aria-busy="isLoading"
         >
           <svg
             v-if="isLoading"
             class="h-4 w-4 animate-spin"
+            aria-hidden="true"
             fill="none"
             viewBox="0 0 24 24"
           >
@@ -169,19 +137,25 @@
               d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
             ></path>
           </svg>
-          <Icon v-else name="checkCircle" size="md" />
           {{ isLoading ? t('auth.resettingPassword') : t('auth.resetPassword') }}
+          <Icon v-if="!isLoading" class="auth-arrow" name="arrowRight" size="sm" aria-hidden="true" />
         </button>
       </form>
     </div>
 
     <!-- Footer -->
-    <template v-if="!isSuccess" #footer>
-      <p>
+    <template #footer>
+      <router-link v-if="isInvalidLink" to="/forgot-password" class="btn btn-primary w-full">
+        {{ t('auth.requestNewResetLink') }}
+        <Icon name="arrowRight" size="sm" aria-hidden="true" />
+      </router-link>
+      <router-link v-if="isSuccess" to="/login" class="btn btn-primary w-full">
+        <Icon name="arrowLeft" size="sm" aria-hidden="true" />
+        {{ t('auth.backToLogin') }}
+      </router-link>
+      <p v-else :class="{ 'mt-5': isInvalidLink }">
         {{ t('auth.rememberedPassword') }}
-        <router-link to="/login">
-          {{ t('auth.signIn') }}
-        </router-link>
+        <router-link to="/login">{{ t('auth.signIn') }}</router-link>
       </p>
     </template>
   </AuthLayout>
@@ -319,16 +293,3 @@ async function handleSubmit(): Promise<void> {
   }
 }
 </script>
-
-<style scoped>
-.fade-enter-active,
-.fade-leave-active {
-  transition: all 0.3s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-  transform: translateY(-8px);
-}
-</style>

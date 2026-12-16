@@ -9,12 +9,11 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const authArt = canvas.hasAttribute('data-auth-art');
   const orbit = canvas.hasAttribute('data-orbit');
 
   const config = {
     /* —— 图案：把文字/SVG path 栅格化成点阵，粒子数 = 采样点数 —— */
-    patternScale: authArt ? 0.42 : 0.28, // 字号 = min(画布宽,高) * 该系数
+    patternScale: 0.28, // 字号 = min(画布宽,高) * 该系数
     patternCX: 0.755,     // 图案中心（画布比例）。右侧 y<419 是终端卡片上方的空档
     patternCY: 0.30,
     sampleStep: 3,        // 栅格采样步长(px)，越小越密
@@ -57,7 +56,7 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
   };
 
   /* ---------------- 可轮换的图案 ----------------
-     首页默认轮换厂商图标，认证页通过 data-patterns 指定自己的顺序。
+     首页默认轮换厂商图标，可通过 data-patterns 指定顺序。
      厂商 SVG 的 viewBox 有 256 系列与 24 系列两种，rasterizePath 会统一
      按 max(vw,vh) 缩放到同一显示尺寸，避免大小不一。 */
   const patternList = [];
@@ -95,54 +94,29 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
     c.width = c.height = s;
     const g = c.getContext('2d');
     const grd = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-    if (authArt) {
-      grd.addColorStop(0, '#fff');
-      grd.addColorStop(0.23, '#e6faff');
-      grd.addColorStop(0.39, '#9fddff70');
-      grd.addColorStop(0.65, '#59adff14');
-      grd.addColorStop(1, '#59adff00');
-    } else {
-      grd.addColorStop(0.00, 'rgba(' + rgb + ',1)');
-      grd.addColorStop(0.16, 'rgba(' + rgb + ',0.90)');
-      grd.addColorStop(0.38, 'rgba(' + rgb + ',0.26)');
-      grd.addColorStop(0.72, 'rgba(' + rgb + ',0.05)');
-      grd.addColorStop(1.00, 'rgba(' + rgb + ',0)');
-    }
+    grd.addColorStop(0.00, 'rgba(' + rgb + ',1)');
+    grd.addColorStop(0.16, 'rgba(' + rgb + ',0.90)');
+    grd.addColorStop(0.38, 'rgba(' + rgb + ',0.26)');
+    grd.addColorStop(0.72, 'rgba(' + rgb + ',0.05)');
+    grd.addColorStop(1.00, 'rgba(' + rgb + ',0)');
     g.fillStyle = grd;
     g.fillRect(0, 0, s, s);
     return c;
   }
   const darkSprite = createGlowSprite('255,255,255');
-  const lightSprite = authArt ? darkSprite : createGlowSprite('50,105,185');
+  const lightSprite = createGlowSprite('50,105,185');
   let dark = document.documentElement.classList.contains('dark');
 
   /* ---------------- 尺寸 ---------------- */
   function resize() {
-    const nextDpr = Math.min(window.devicePixelRatio || 1, lightweight && !authArt ? 1.25 : 2);
+    dpr = Math.min(window.devicePixelRatio || 1, lightweight ? 1.25 : 2);
     /* 画布现在由 CSS(inset:0) 撑到首屏容器大小，按实际盒模型取尺寸，
        避免 100vw 与 innerWidth 在出现滚动条时不一致。 */
     const rect = canvas.getBoundingClientRect();
-    const nextWidth = Math.round(rect.width) || window.innerWidth;
-    const nextHeight = Math.round(rect.height) || window.innerHeight;
-    // 移动端弹出键盘时窗口可能缩放，徽标大小未变就不重置粒子。
-    if (authArt && width === nextWidth && height === nextHeight && dpr === nextDpr) return;
-    dpr = nextDpr;
-    width = nextWidth;
-    height = nextHeight;
+    width = Math.round(rect.width) || window.innerWidth;
+    height = Math.round(rect.height) || window.innerHeight;
     // 首页图案放大时同步放大光点，保持亮度而不增加粒子数量。
     if (orbit) config.glowScale = 3 * Math.max(1, Math.min(width, height) / 230);
-    if (authArt) {
-      // 登录页从桌面插画缩到手机徽标时，缩小光点并加密采样，保留细笔画。
-      const side = Math.min(width, height);
-      const scale = Math.min(1, side / 380);
-      config.sampleStep = side < 300 ? 1 : 2;
-      config.maxParticles = Math.min(2600, Math.round(side * Math.max(450, side) / 145));
-      config.baseRadius = 0.27 + scale * 0.45;
-      config.jitter = 1.1 * scale;
-      config.initialSpread = 30 * scale;
-      config.mouseRadius = 22 * scale;
-      config.burstSpeed = 3.5 * scale;
-    }
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -191,11 +165,8 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
 
     const ox = (minX + maxX) / 2;   // 按墨迹真实中心对齐
     const oy = (minY + maxY) / 2;
-    // 登录页的文字与图标使用接近的外框，避免不同系统字体的字高差异。
-    const sx = authArt ? fontPx * 0.98 / Math.max(1, maxX - minX) : 1;
-    const sy = authArt ? fontPx * 0.91 / Math.max(1, maxY - minY) : 1;
     const pts = [];
-    for (let i = 0; i < raw.length; i += 2) pts.push({ x: (raw[i] - ox) * sx, y: (raw[i + 1] - oy) * sy });
+    for (let i = 0; i < raw.length; i += 2) pts.push({ x: raw[i] - ox, y: raw[i + 1] - oy });
     return pts;
   }
 
@@ -256,8 +227,8 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
       : rasterizeText(pat.text, fontPx, config.sampleStep);
     return {
       pts,
-      cx: width * (authArt || orbit || width < 768 ? 0.5 : config.patternCX),
-      cy: height * (authArt || orbit ? 0.5 : config.patternCY),
+      cx: width * (orbit || width < 768 ? 0.5 : config.patternCX),
+      cy: height * (orbit ? 0.5 : config.patternCY),
     };
   }
 
@@ -317,13 +288,11 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
 
   function switchPattern(nextIdx) {
     if (!particles.length) { patternIndex = nextIdx; initTargets(); return; }
-    // 轮换后粒子与 targets 下标不再对应。登录动画按当前点位配对，避免反复穿越中心。
-    const oldTargets = authArt ? particles.map(p => p.target) : targets;
     const newTargets = buildTargets(nextIdx);
     patternIndex = nextIdx;
     if (!newTargets.length) return;
 
-    const oldOrder = angleOrder(oldTargets);
+    const oldOrder = angleOrder(targets);
     const newOrder = angleOrder(newTargets);
     for (let k = 0; k < oldOrder.length && k < newOrder.length; k++) {
       particles[oldOrder[k]].target = newTargets[newOrder[k]];
@@ -429,7 +398,7 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
       const R = config.mouseRadius;
       const proximity = mouseOn > 0 ? Math.max(0, 1 - dist / (R * 1.6)) * mouseOn : 0;
 
-      const alpha = authArt || orbit
+      const alpha = orbit
         ? Math.min(1, 0.48 + this.brightness * 0.49 + proximity * 0.22)
         : Math.min(1, 0.22 + this.brightness * 0.30 + proximity * 0.50);
       const size = (this.radius * config.glowScale) * (1 + proximity * 0.55);
@@ -462,7 +431,7 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
 
     ctx.clearRect(0, 0, width, height);
     dark = document.documentElement.classList.contains('dark');
-    ctx.globalCompositeOperation = dark && !authArt ? 'lighter' : 'source-over';
+    ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
 
     for (let i = 0; i < particles.length; i++) {
       particles[i].update(time);

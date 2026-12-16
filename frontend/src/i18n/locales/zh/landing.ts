@@ -15,7 +15,6 @@ export default {
     getStarted: '立即开始',
     goToDashboard: '进入控制台',
     // 新增：面向用户的价值主张
-    heroSubtitle: '一个密钥，畅用多个 AI 模型',
     heroTitleLine1: '一个 API Key',
     heroTitleLine2: '接入所有',
     heroTitleLine3: '编程 Agent',

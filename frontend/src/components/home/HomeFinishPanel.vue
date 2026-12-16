@@ -4,8 +4,25 @@
       ref="screen" aria-hidden="true"
       @webglcontextlost.prevent="contextLost" @webglcontextrestored="lost = false"
     ></canvas>
-    <img ref="atlas" hidden src="@/assets/home/gateway-poses.png" alt="" @load="loaded = true" />
-    <slot />
+    <img
+      v-if="loaded || (visible && motion !== 'reduce')"
+      ref="atlas" hidden src="@/assets/home/gateway-poses.png" alt="" @load="loaded = true"
+    />
+    <div class="finish-copy">
+      <h2 id="finish-title">
+        {{ t('home.guide.finish.title') }}
+        <span class="block">{{ t('home.guide.finish.accent') }}</span>
+      </h2>
+      <p>{{ t('home.guide.finish.intro', { site: siteName }) }}</p>
+      <div v-if="primary || showModelPlaza || setupUrl" class="home-actions">
+        <router-link v-if="primary" :to="primary.to" class="home-primary">
+          {{ primary.label }} <Icon name="arrowRight" size="sm" />
+        </router-link>
+        <router-link v-if="showModelPlaza" to="/model-plaza" class="home-secondary">{{ t('home.guide.browse') }}</router-link>
+        <a v-else-if="setupUrl?.startsWith('#')" :href="setupUrl" class="home-secondary">{{ t('home.guide.start') }}</a>
+        <router-link v-else-if="setupUrl" :to="setupUrl" class="home-secondary">{{ t('home.guide.start') }}</router-link>
+      </div>
+    </div>
     <button
       ref="agent" class="agent" type="button" :aria-label="t('home.guide.finish.greet')"
       @pointerenter="listening = true" @pointerleave="listening = false" @click="greet"
@@ -23,9 +40,15 @@
 import { onUnmounted, ref, watchEffect } from 'vue'
 import { useDocumentVisibility, useElementVisibility, usePreferredReducedMotion } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
+import Icon from '@/components/icons/Icon.vue'
 import { createFinishScene } from './finishScene'
 
-const props = defineProps<{ siteName: string }>()
+const props = defineProps<{
+  siteName: string
+  primary?: { to: string; label: string }
+  showModelPlaza?: boolean
+  setupUrl?: string
+}>()
 const { t } = useI18n()
 const panel = ref<HTMLElement>()
 const screen = ref<HTMLCanvasElement>()
@@ -154,6 +177,27 @@ canvas, .finish-panel::before {
   mask: url('@/assets/home/gateway-grid.webp') center / 100% 100% no-repeat;
 }
 .finish-panel:not(.animated) canvas, .animated .agent img { visibility: hidden; }
+.finish-copy {
+  padding: clamp(32px, 4vw, 56px);
+  padding-right: 0;
+  overflow-wrap: anywhere;
+}
+.finish-copy h2 {
+  color: var(--ink);
+  font-size: clamp(1.875rem, 3.35vw, 3rem);
+  font-weight: 400;
+  line-height: 1.17;
+  letter-spacing: -.035em;
+}
+.finish-copy p {
+  margin-top: 16px;
+  font-size: 1rem;
+  line-height: 1.65;
+  color: var(--copy);
+  text-wrap: balance;
+}
+.finish-copy .home-actions { margin-top: clamp(24px, 2.4vw, 32px); gap: 12px; }
+.finish-copy .home-actions > a { min-width: min(110px, 40%); min-height: 44px; gap: 8px; font-size: .9rem; }
 .agent {
   position: relative;
   place-self: end center;
@@ -189,9 +233,39 @@ canvas, .finish-panel::before {
   height: 1.25em;
   background: var(--accent);
 }
+.finish-panel.entry-panel {
+  container-type: inline-size;
+  grid-template-columns: 53% 47%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: radial-gradient(ellipse at 80% 85%, #102c50, transparent 62%), #091425;
+}
+.entry-panel .finish-copy { padding: 36px 0 calc(36px + 7cqi) 6.5cqi; }
+.entry-panel .finish-copy h2 { font-size: clamp(1.625rem, 5.6cqi, 2.75rem); line-height: 1.25; }
+.entry-panel .finish-copy p { font-size: clamp(.875rem, 2.4cqi, 1.125rem); }
+.entry-panel .home-actions { margin-top: clamp(26px, 4cqi, 32px); gap: 12px; }
+.entry-panel .home-actions > a {
+  min-height: clamp(40px, 6cqi, 46px);
+  min-width: 0;
+  padding-inline: clamp(12px, 3cqi, 24px);
+  font-size: clamp(.875rem, 2cqi, 1rem);
+  font-weight: 500;
+}
+.entry-panel .home-actions .home-primary {
+  color: var(--accent-light);
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+}
+.entry-panel .home-actions .home-primary:hover { background: rgb(153 209 255 / 18%); }
+.entry-panel .agent { width: 96%; margin: 72px 4% 12px 0; }
+.entry-panel .speech { top: -56px; right: 10%; max-width: 90%; }
 @media (max-width: 767px) {
   .finish-panel { grid-template-columns: minmax(0, 1fr); text-align: center; }
   .finish-panel:not(.animated)::before { mask-size: cover; mask-position: 64% center; opacity: .55; }
+  .finish-copy { padding: clamp(24px, 5svh, 40px) 16px 24px; }
+  .finish-copy h2 { font-size: clamp(1.65rem, 7.8vw, 2.25rem); }
+  .finish-copy p { font-size: .875rem; margin-top: 12px; }
   .agent { width: min(68%, clamp(156px, 26svh, 260px)); margin-bottom: 6px; }
   .speech { top: -18px; right: 50%; transform: translateX(50%); }
 }

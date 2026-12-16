@@ -1,6 +1,6 @@
 import { defineComponent, h } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ForgotPasswordView from '@/views/auth/ForgotPasswordView.vue'
 
 const getPublicSettingsMock = vi.fn()
@@ -18,6 +18,7 @@ vi.mock('vue-i18n', async () => {
 
 vi.mock('@/stores', () => ({
   useAppStore: () => ({
+    fetchPublicSettings: vi.fn(),
     showError: vi.fn(),
     showSuccess: vi.fn()
   })
@@ -43,18 +44,26 @@ const CaptchaChallengeStub = defineComponent({
   }
 })
 
+let mounted: VueWrapper | undefined
+
 function mountForgotPassword() {
-  return mount(ForgotPasswordView, {
+  mounted = mount(ForgotPasswordView, {
     global: {
       stubs: {
-        AuthLayout: { template: '<div><slot /><slot name="footer" /></div>' },
+        LocaleSwitcher: true,
         Icon: true,
-        RouterLink: true,
+        RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
         TurnstileWidget: CaptchaChallengeStub
       }
     }
   })
+  return mounted
 }
+
+afterEach(() => {
+  mounted?.unmount()
+  mounted = undefined
+})
 
 describe('忘记密码腾讯验证码门禁', () => {
   beforeEach(() => {
@@ -87,6 +96,8 @@ describe('忘记密码腾讯验证码门禁', () => {
   it('提交前获取新票据并原样发送到忘记密码接口', async () => {
     const wrapper = mountForgotPassword()
     await flushPromises()
+    expect(wrapper.get('.auth-card').text()).toContain('auth.rememberedPassword')
+    expect(wrapper.get('.entry-panel a[href="/login"]').text()).toContain('auth.signIn')
     await wrapper.get('#email').setValue('user@example.com')
 
     await wrapper.get('form').trigger('submit')
@@ -100,5 +111,10 @@ describe('忘记密码腾讯验证码门禁', () => {
       tencent_captcha_randstr: '@rand-value'
     })
     expect(captchaResetMock).toHaveBeenCalledOnce()
+    const card = wrapper.get('.auth-card')
+    expect(card.get('[role="status"]').text()).toContain('auth.resetEmailSentHint')
+    expect(card.find('form').exists()).toBe(false)
+    expect(card.text()).not.toContain('auth.rememberedPassword')
+    expect(card.get('a[href="/login"]').text()).toContain('auth.backToLogin')
   })
 })

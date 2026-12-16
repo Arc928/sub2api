@@ -1,7 +1,6 @@
 import { defineComponent, h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AuthLayout } from '@/components/layout'
 import EmailVerifyView from '@/views/auth/EmailVerifyView.vue'
 
 const {
@@ -83,6 +82,7 @@ vi.mock('@/stores', () => ({
     clearPendingAuthSession: (...args: any[]) => clearPendingAuthSessionMock(...args),
   }),
   useAppStore: () => ({
+    fetchPublicSettings: vi.fn(),
     showSuccess: (...args: any[]) => showSuccessMock(...args),
     showError: (...args: any[]) => showErrorMock(...args),
   }),
@@ -136,18 +136,27 @@ describe('EmailVerifyView', () => {
     setTokenMock.mockResolvedValue({})
   })
 
-  it('keeps the registration background during email verification', async () => {
+  it('keeps the code field available during cooldown and clears the session on return to registration', async () => {
     sessionStorage.setItem('register_data', JSON.stringify({
       email: 'signup@example.com',
       password: 'secret-123',
     }))
     const wrapper = mount(EmailVerifyView, {
-      global: { stubs: { AuthLayout: true } },
+      global: { stubs: { LocaleSwitcher: true, RouterLink: true, Icon: true } },
     })
-    await flushPromises()
-
-    expect(wrapper.findComponent(AuthLayout).props('homeBackground')).toBe(true)
-    wrapper.unmount()
+    try {
+      await flushPromises()
+      expect(wrapper.get('.auth-heading').text()).toContain('signup@example.com')
+      expect(wrapper.get('#code').attributes('disabled')).toBeUndefined()
+      const resend = wrapper.get('form button[type="button"]')
+      expect(resend.attributes('disabled')).toBeDefined()
+      expect(resend.text()).toContain('auth.resendCountdown')
+      await wrapper.get('.auth-links button').trigger('click')
+      expect(sessionStorage.getItem('register_data')).toBeNull()
+      expect(pushMock).toHaveBeenCalledWith('/register')
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('acquires a fresh Tencent proof for each resend action', async () => {

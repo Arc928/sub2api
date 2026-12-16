@@ -15,7 +15,6 @@ export default {
     getStarted: 'Get Started',
     goToDashboard: 'Go to Dashboard',
     // User-focused value proposition
-    heroSubtitle: 'One Key, All AI Models',
     heroTitleLine1: 'One API key',
     heroTitleLine2: 'for every',
     heroTitleLine3: 'coding agent',

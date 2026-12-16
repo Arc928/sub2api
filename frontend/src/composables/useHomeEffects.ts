@@ -1,7 +1,9 @@
 import { watch, type Ref } from 'vue'
 
-type Layer = 'fluid' | 'particles'
+const layerKinds = ['fluid', 'particles'] as const
+type Layer = typeof layerKinds[number]
 type Effect = { frame: (time: number) => void; dispose: () => void }
+type LayerState = { canvas: HTMLCanvasElement; visible: boolean; started?: boolean; effect?: Effect }
 type Factory = (canvas: HTMLCanvasElement, lightweight: boolean) => Effect | undefined
 type EffectWindow = Window & { Sub2APIHomeEffects?: Partial<Record<Layer, Factory>> }
 const scripts = new Map<string, Promise<void>>()
@@ -29,19 +31,14 @@ export function useHomeEffects(
   particleCanvas: Ref<HTMLCanvasElement | null>,
   lightweight = false,
 ) {
-  // Watch the actual canvases: navigation and template hot reload can replace them.
-  watch([fluidCanvas, particleCanvas], ([fluid, particles], _previous, onCleanup) => {
-    if (!fluid || !particles) return
+  watch(fluidCanvas, (fluid, _previous, onCleanup) => {
+    if (!fluid) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     const compact = window.matchMedia('(max-width: 767px), (pointer: coarse)')
-    const canvases = { fluid, particles }
-    const effects: Partial<Record<Layer, Effect>> = {}
-    const started = new Set<Layer>()
+    const observesVisibility = typeof IntersectionObserver !== 'undefined'
+    const fluidLayer: LayerState = { canvas: fluid, visible: !observesVisibility }
+    const layers: Record<Layer, LayerState | null> = { fluid: fluidLayer, particles: null }
     let disposed = false
-    const visible = {
-      fluid: typeof IntersectionObserver === 'undefined',
-      particles: typeof IntersectionObserver === 'undefined',
-    }
     let contextLost = false
     let raf: number | undefined
     let lastTime: number | undefined
@@ -53,8 +50,9 @@ export function useHomeEffects(
       if (lastTime != null) elapsed += Math.min(now - lastTime, 50)
       lastTime = now
       raf = requestAnimationFrame(frame)
-      if (visible.fluid) effects.fluid?.frame(elapsed)
-      if (visible.particles) effects.particles?.frame(elapsed)
+      if (fluidLayer.visible) fluidLayer.effect?.frame(elapsed)
+      const particles = layers.particles
+      if (particles?.visible) particles.effect?.frame(elapsed)
     }
 
     function pause() {
@@ -63,36 +61,37 @@ export function useHomeEffects(
       lastTime = undefined
     }
 
-    function canAnimate(kind: Layer) {
-      return !disposed && !reduced.matches && !document.hidden && visible[kind]
+    function canAnimate(kind: Layer, layer: LayerState) {
+      return !disposed && !reduced.matches && !document.hidden && layer.visible
         && !(kind === 'fluid' && contextLost)
     }
 
     function update() {
       let active = false
-      for (const kind of ['fluid', 'particles'] as const) {
-        if (!canAnimate(kind)) continue
-        if (!started.has(kind)) void start(kind)
-        if (effects[kind]) active = true
+      for (const kind of layerKinds) {
+        const layer = layers[kind]
+        if (!layer || !canAnimate(kind, layer)) continue
+        if (!layer.started) void start(kind, layer)
+        if (layer.effect) active = true
       }
       if (!active) return pause()
       if (raf == null) raf = requestAnimationFrame(frame)
     }
 
-    async function start(kind: Layer) {
-      started.add(kind)
+    async function start(kind: Layer, layer: LayerState) {
+      layer.started = true
       try {
         if (kind === 'particles') {
-          // Auth pages can still show the AI pattern when vendor icons are unavailable.
+          // Keep the static logo when vendor icons are unavailable.
           await loadScript('/fluid/vendor-svgs.js?v=2').catch(() => undefined)
         }
-        await loadScript(kind === 'fluid' ? '/fluid/fluid-bg.js?v=2' : '/fluid/particle-bg.js?v=7')
-        if (!canAnimate(kind)) {
-          started.delete(kind)
+        await loadScript(kind === 'fluid' ? '/fluid/fluid-bg.js?v=2' : '/fluid/particle-bg.js?v=8')
+        if (layers[kind] !== layer || !canAnimate(kind, layer)) {
+          layer.started = false
           return
         }
-        if (effects[kind]) return
-        effects[kind] = (window as EffectWindow).Sub2APIHomeEffects?.[kind]?.(canvases[kind], lightweight || compact.matches)
+        if (layer.effect) return
+        layer.effect = (window as EffectWindow).Sub2APIHomeEffects?.[kind]?.(layer.canvas, lightweight || compact.matches)
         update()
       } catch (error) {
         console.warn(`[home] ${kind} effect unavailable`, error)
@@ -102,38 +101,50 @@ export function useHomeEffects(
     function loseContext(event: Event) {
       event.preventDefault()
       contextLost = true
-      effects.fluid?.dispose()
-      delete effects.fluid
-      started.delete('fluid')
+      fluidLayer.effect?.dispose()
+      fluidLayer.effect = undefined
+      fluidLayer.started = false
       update()
     }
     function restoreContext() {
       contextLost = false
       update()
     }
-    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) => {
+    const observer = observesVisibility ? new IntersectionObserver((entries) => {
       for (const entry of entries) {
-        visible[entry.target === fluid ? 'fluid' : 'particles'] = entry.isIntersecting
+        const layer = entry.target === fluid ? fluidLayer : layers.particles
+        if (layer && layer.canvas === entry.target) layer.visible = entry.isIntersecting
       }
       update()
-    })
+    }) : null
     observer?.observe(fluid)
-    observer?.observe(particles)
+
+    // The foreground canvas can arrive later without replacing the fluid or its clock.
+    const stopParticles = watch(particleCanvas, (canvas) => {
+      const previous = layers.particles
+      if (previous) {
+        observer?.unobserve(previous.canvas)
+        previous.effect?.dispose()
+      }
+      layers.particles = canvas ? { canvas, visible: !observesVisibility } : null
+      if (canvas) observer?.observe(canvas)
+      update()
+    }, { immediate: true, flush: 'post' })
     document.addEventListener('visibilitychange', update)
     reduced.addEventListener?.('change', update)
     fluid.addEventListener('webglcontextlost', loseContext)
     fluid.addEventListener('webglcontextrestored', restoreContext)
-    update()
     onCleanup(() => {
       disposed = true
+      stopParticles()
       observer?.disconnect()
       document.removeEventListener('visibilitychange', update)
       reduced.removeEventListener?.('change', update)
       fluid.removeEventListener('webglcontextlost', loseContext)
       fluid.removeEventListener('webglcontextrestored', restoreContext)
       pause()
-      effects.fluid?.dispose()
-      effects.particles?.dispose()
+      fluidLayer.effect?.dispose()
+      layers.particles?.effect?.dispose()
     })
   }, { flush: 'post' })
 }

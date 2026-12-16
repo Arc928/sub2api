@@ -17,6 +17,35 @@
   color-scheme: dark;
 }
 
+/* The landing page and account entry share the same header, hero and controls. */
+.public-page:is(.landing, .auth-entry) {
+  --bar: 80px;
+  --ink: #f5f5f7;
+  --copy: #d1d1d6;
+  --muted: #aeaeb2;
+  --accent: #99d1ff;
+  --accent-light: #c7e6ff;
+  --primary: #0071e3;
+  --primary-hover: #0066cc;
+  --accent-soft: rgb(153 209 255 / 9%);
+  --accent-line: rgb(153 209 255 / 28%);
+  --selection: rgb(0 113 227 / 55%);
+  --success: #8cd4ac;
+  --line: rgb(255 255 255 / 10%);
+  --menu-surface: #1c1c1e;
+  --glass-inset: rgb(0 0 0 / 14%);
+  --ui-radius-md: 10px;
+  --ui-radius-lg: 14px;
+  --ui-radius-xl: 18px;
+  --ui-radius-2xl: 20px;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', Inter, 'Microsoft YaHei', sans-serif;
+  overflow-x: clip;
+}
+@media not (prefers-reduced-transparency: reduce) {
+  .public-page:is(.landing, .auth-entry) main { --glass-surface: rgb(10 24 47 / 56%); }
+}
+
 .public-page ::selection { background: var(--selection, #61cfff52); color: white; }
 .public-page :is(a, button, summary, pre):focus-visible {
   outline: 2px solid var(--accent);
@@ -40,6 +69,27 @@
   flex: none;
   border-radius: 11px;
   object-fit: contain;
+}
+.public-page .site-bar {
+  height: var(--bar);
+  padding-top: 8px;
+  pointer-events: none;
+}
+.public-page .nav-capsule {
+  --nav-width: min(100% - 144px, 1140px);
+  position: relative;
+  isolation: isolate;
+  pointer-events: auto;
+  margin-inline: auto;
+  width: var(--nav-width);
+  padding: 4px 6px 4px 16px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+}
+.public-page .nav-capsule .brand { gap: 7px; font-size: 19px; }
+.public-page .nav-capsule .brand img { width: 24px; height: 24px; border-radius: 7px; }
+@media (min-width: 1560px) {
+  .public-page .nav-capsule { --nav-width: min(100% - 160px, 1280px); }
 }
 .public-page .language {
   position: relative;
@@ -76,25 +126,103 @@
 .public-page .language .absolute.z-50 button svg { color: var(--accent); }
 .public-page .language button:hover { background-color: var(--glass-hover); color: white; }
 
-.public-page :is(.public-panel, .glass-panel, .endpoint, .auth-tools, .home-secondary),
+.public-page:is(.landing, .auth-entry) .brand,
+.public-page .hero-title {
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+.public-page .hero-title {
+  font-size: clamp(2rem, 4.72vw, 4.18rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.public-page .hero-title:lang(en) { font-size: clamp(2rem, 4.25vw, 3.68rem); line-height: 1.11; }
+.public-page .hero-accent { color: var(--accent); }
+@media screen and (forced-colors: none) {
+  @supports (background-clip: text) {
+    .public-page .hero-accent {
+      background: linear-gradient(105deg, var(--accent-light), var(--accent) 48%, #8dafff);
+      background-clip: text;
+      color: transparent;
+    }
+  }
+}
+.public-page .hero-description {
+  max-width: 29em;
+  font-size: clamp(1rem, 1.24vw, 1.1rem);
+  line-height: 1.85;
+  color: var(--copy);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.public-page .hero-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100%, 310px, 40svh);
+  pointer-events: none;
+}
+.public-page .hero-mark canvas { position: absolute; aspect-ratio: 1; }
+.public-page .hero-mark img { width: 80px; }
+@media (prefers-reduced-motion: no-preference) {
+  .public-page .hero-mark canvas[data-ready] + img { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .public-page .hero-mark canvas { visibility: hidden; }
+}
+
+.public-page :is(.glass-panel, .endpoint, .home-secondary),
 .public-page .nav-capsule::before {
   background: var(--glass-surface);
   border: 1px solid var(--glass-border);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
-.public-page :is(.public-panel, .glass-panel, .endpoint) {
+.public-page :is(.glass-panel, .endpoint, .home-secondary) {
+  box-shadow: 0 16px 48px rgb(0 8 24 / 15%);
+}
+.public-page :is(.glass-panel, .endpoint) {
   position: relative;
+  border-radius: var(--ui-radius-2xl);
+}
+.landing :is(.glass-panel, .endpoint) {
   --copy: #f0f4fc;
   --muted: #e0e7f3;
 }
-.public-page .auth-card .btn-primary {
-  color: #151517;
-  background: white;
-  border-color: transparent;
-  box-shadow: none;
+.public-page .home-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 2.4rem;
+  gap: 14px;
 }
-.public-page .auth-card .btn-primary:hover:not(:disabled) { background: #e9edf2; }
+.public-page :is(.sign-in, .home-primary, .home-secondary) {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  justify-content: center;
+  transition: background-color .2s, border-color .2s, box-shadow .2s, transform .2s;
+}
+.public-page :is(.home-primary, .home-secondary) {
+  gap: 12px;
+  min-height: 51px;
+  padding-inline: 24px;
+  border-radius: 999px;
+  font-size: .96rem;
+  font-weight: 600;
+}
+.public-page .home-primary { min-width: 128px; }
+.public-page .home-secondary:hover {
+  background-color: color-mix(in srgb, var(--glass-surface), white 6%);
+  border-color: var(--glass-control-border);
+}
+.public-page :is(.sign-in, .home-primary), .public-page .auth-card .btn.btn-primary {
+  background: var(--primary);
+  color: white;
+}
+.public-page :is(.sign-in, .home-primary):hover,
+.public-page .auth-card .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
 @media (prefers-reduced-transparency: reduce) {
   .public-page {
     --glass-surface: #253449;
@@ -102,10 +230,34 @@
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .public-page :is(.home-primary, .home-secondary):hover { transform: translateY(-2px); }
+  .public-page :is(.sign-in, .home-primary, .home-secondary) svg { transition: transform .2s; }
+  .public-page :is(.sign-in, .home-primary):hover svg { transform: translateX(3px); }
+  .public-page .home-secondary:hover svg { transform: translateY(2px); }
+  .public-page :is(.sign-in, .home-primary, .home-secondary):active { transform: scale(.97); }
+}
+@media (max-width: 1023px) {
+  .public-page :is(.home-primary, .home-secondary) { padding-inline: 18px; gap: 8px; font-size: .89rem; }
+  .public-page .home-primary { min-width: 110px; }
+}
 @media (max-width: 767px) {
+  .public-page:is(.landing, .auth-entry) { --bar: 64px; }
+  .public-page .home-actions { justify-content: center; margin-top: 1.45rem; gap: 10px; }
+  .public-page :is(.home-primary, .home-secondary) { font-size: .87rem; min-height: 46px; padding-inline: 16px; gap: 7px; }
   .public-page .brand { font-size: 18px; gap: 7px; }
   .public-page .brand img { width: 32px; height: 32px; border-radius: 10px; }
+  .public-page .nav-capsule { --nav-width: calc(100% - 48px); gap: 6px; }
+  .public-page .nav-capsule .brand { font-size: 16px; }
+  .public-page .hero-title { font-size: clamp(1.8rem, 9.7vw, 3.3rem); }
+  .public-page .hero-title:lang(en) { font-size: clamp(1.6rem, 8.3vw, 3rem); }
+  .public-page .hero-mark { width: min(48vw, 160px); }
 }
 @media (max-width: 400px) {
-  .landing .language button[title] span + span { display: none; }
+  .public-page .home-actions:lang(en) > * { flex: 1 0 auto; padding-inline: 10px; }
+  :is(.landing, .auth-entry) .language button[title] span + span { display: none; }
+}
+@media (max-width: 359px) {
+  .public-page :is(.home-primary, .home-secondary) { padding-inline: 12px; }
+  .public-page .nav-capsule { --nav-width: calc(100% - 16px); gap: 4px; }
 }

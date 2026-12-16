@@ -3,14 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RegisterView from '@/views/auth/RegisterView.vue'
 
 const {
+  route,
   getPublicSettingsMock,
+  validatePromoCodeMock,
   registerMock,
   showErrorMock,
   pushMock,
   verifyActionMock,
   appStoreMock
 } = vi.hoisted(() => ({
+  route: { query: {} as Record<string, string> },
   getPublicSettingsMock: vi.fn(),
+  validatePromoCodeMock: vi.fn(),
   registerMock: vi.fn(),
   showErrorMock: vi.fn(),
   pushMock: vi.fn(),
@@ -42,7 +46,7 @@ const publicSettings = {
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: pushMock }),
-  useRoute: () => ({ query: {} })
+  useRoute: () => route
 }))
 
 vi.mock('vue-i18n', () => ({
@@ -69,7 +73,8 @@ vi.mock('@/api/auth', async () => {
   const actual = await vi.importActual<typeof import('@/api/auth')>('@/api/auth')
   return {
     ...actual,
-    getPublicSettings: (...args: unknown[]) => getPublicSettingsMock(...args)
+    getPublicSettings: (...args: unknown[]) => getPublicSettingsMock(...args),
+    validatePromoCode: (...args: unknown[]) => validatePromoCodeMock(...args)
   }
 })
 
@@ -104,7 +109,9 @@ async function fillCredentials(wrapper: VueWrapper, email: string) {
 
 describe('RegisterView', () => {
   beforeEach(() => {
+    route.query = {}
     getPublicSettingsMock.mockReset()
+    validatePromoCodeMock.mockReset()
     registerMock.mockReset()
     showErrorMock.mockReset()
     pushMock.mockReset()
@@ -116,31 +123,52 @@ describe('RegisterView', () => {
     registerMock.mockResolvedValue({})
   })
 
-  it('does not flash the promo-code field before disabled settings finish loading', async () => {
-    let resolveSettings!: (settings: typeof publicSettings) => void
-    getPublicSettingsMock.mockReturnValueOnce(
-      new Promise<typeof publicSettings>((resolve) => {
-        resolveSettings = resolve
-      })
-    )
-
+  it('omits manual promo entry before and after settings load even when promos are enabled', async () => {
+    appStoreMock.cachedPublicSettings = { promo_code_enabled: true }
+    getPublicSettingsMock.mockResolvedValueOnce({
+      ...publicSettings,
+      promo_code_enabled: true,
+      turnstile_enabled: false
+    })
     const wrapper = mountRegister()
-
     expect(wrapper.find('#promo_code').exists()).toBe(false)
-
-    resolveSettings(publicSettings)
     await flushPromises()
 
     expect(wrapper.find('#promo_code').exists()).toBe(false)
+    await fillCredentials(wrapper, 'user@example.com')
+    await wrapper.get('#affiliate_code').setValue('INVITE')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(validatePromoCodeMock).not.toHaveBeenCalled()
+    expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({ aff_code: 'INVITE' }))
+    expect(registerMock.mock.calls[0][0]).not.toHaveProperty('promo_code')
   })
 
-  it('uses injected public settings to show an enabled promo-code field on first render', () => {
-    appStoreMock.cachedPublicSettings = { promo_code_enabled: true }
-    getPublicSettingsMock.mockReturnValueOnce(new Promise(() => {}))
-
+  it.each([
+    { enabled: true, valid: true, expected: 'BONUS' },
+    { enabled: true, valid: false, expected: undefined },
+    { enabled: false, valid: true, expected: undefined }
+  ])('only applies valid registration links when enabled ($enabled, $valid)', async ({ enabled, valid, expected }) => {
+    route.query = { promo: 'BONUS' }
+    getPublicSettingsMock.mockResolvedValueOnce({
+      ...publicSettings,
+      promo_code_enabled: enabled,
+      turnstile_enabled: false,
+      email_verify_enabled: true
+    })
+    validatePromoCodeMock.mockResolvedValueOnce({ valid, bonus_amount: 10 })
     const wrapper = mountRegister()
+    await flushPromises()
 
-    expect(wrapper.find('#promo_code').exists()).toBe(true)
+    expect(wrapper.find('#promo_code').exists()).toBe(false)
+    await fillCredentials(wrapper, 'user@example.com')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(validatePromoCodeMock).toHaveBeenCalledTimes(enabled ? 1 : 0)
+    expect(pushMock).toHaveBeenCalledWith('/email-verify')
+    expect(JSON.parse(sessionStorage.getItem('register_data')!).promo_code).toBe(expected)
   })
 
   it.each([
@@ -182,7 +210,6 @@ describe('RegisterView', () => {
       turnstile_token: undefined,
       tencent_captcha_ticket: 'ticket',
       tencent_captcha_randstr: 'randstr',
-      promo_code: undefined,
       invitation_code: undefined
     })
     expect(pushMock).toHaveBeenCalledWith('/dashboard')

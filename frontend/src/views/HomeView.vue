@@ -56,14 +56,14 @@
       <div id="overview" class="home-width flex flex-col">
         <div data-home-hero class="hero">
           <section class="hero-copy">
-            <h1>
+            <h1 class="hero-title">
               <span class="block">{{ t('home.heroTitleLine1') }}</span>
               <span class="hero-accent">{{ t('home.heroTitleLine2') }} <span class="whitespace-nowrap">{{ t('home.heroTitleLine3') }}</span></span>
             </h1>
-            <p>{{ t('home.heroDescription', { site: siteName }) }}</p>
-            <div class="actions">
-              <router-link :to="startPath" class="home-primary">
-                {{ startLabel }} <Icon name="arrowRight" size="sm" />
+            <p class="hero-description">{{ t('home.heroDescription', { site: siteName }) }}</p>
+            <div class="home-actions">
+              <router-link :to="primary.to" class="home-primary">
+                {{ primary.label }} <Icon name="arrowRight" size="sm" />
               </router-link>
               <a href="#quickstart" class="home-secondary">
                 {{ t('home.guide.start') }} <Icon name="arrowDown" size="sm" />
@@ -122,20 +122,12 @@
       <HomeGuide :endpoint="endpointCards[0].endpoint" :logo="siteLogo || '/logo.svg'" :registration="registration" />
 
       <section id="finish" class="home-width" aria-labelledby="finish-title">
-        <HomeFinishPanel :site-name="siteName">
-          <div class="finish-copy">
-            <h2 id="finish-title">
-              {{ t('home.guide.finish.title') }}
-              <span class="block">{{ t('home.guide.finish.accent') }}</span>
-            </h2>
-            <p>{{ t('home.guide.finish.intro', { site: siteName }) }}</p>
-            <div class="actions">
-              <router-link :to="startPath" class="home-primary">{{ startLabel }} <Icon name="arrowRight" size="sm" /></router-link>
-              <router-link v-if="showModelPlazaEntry" to="/model-plaza" class="home-secondary">{{ t('home.guide.browse') }}</router-link>
-              <a v-else href="#quickstart" class="home-secondary">{{ t('home.guide.start') }}</a>
-            </div>
-          </div>
-        </HomeFinishPanel>
+        <HomeFinishPanel
+          :site-name="siteName"
+          :primary="primary"
+          :show-model-plaza="showModelPlazaEntry"
+          setup-url="#quickstart"
+        />
       </section>
     </main>
 
@@ -218,8 +210,10 @@ const dashboardPath = computed(() => isAdmin.value ? '/admin/dashboard' : '/dash
 const registration = computed(() => appStore.cachedPublicSettings?.registration_enabled === true && !appStore.cachedPublicSettings.backend_mode_enabled)
 const showMonitor = computed(() => isFeatureFlagEnabled(FeatureFlags.channelMonitor))
 const showAffiliate = computed(() => isFeatureFlagEnabled(FeatureFlags.affiliate))
-const startPath = computed(() => isAuthenticated.value ? dashboardPath.value : registration.value ? '/register' : '/login')
-const startLabel = computed(() => t(isAuthenticated.value ? 'home.goToDashboard' : registration.value ? 'auth.signUp' : 'home.login'))
+const primary = computed(() => ({
+  to: isAuthenticated.value ? dashboardPath.value : registration.value ? '/register' : '/login',
+  label: t(isAuthenticated.value ? 'home.goToDashboard' : registration.value ? 'auth.signUp' : 'home.login'),
+}))
 
 function publicEndpoint(value: unknown): URL | null {
   if (typeof value !== 'string' || value.includes('\\')) return null
@@ -324,64 +318,15 @@ onMounted(() => {
 
 <style scoped>
 .landing {
-  --bar: 80px;
-  --ink: #f5f5f7;
-  --copy: #d1d1d6;
-  --muted: #aeaeb2;
-  --accent: #99d1ff;
-  --accent-light: #c7e6ff;
-  --primary: #0071e3;
-  --accent-soft: rgb(153 209 255 / 9%);
-  --accent-line: rgb(153 209 255 / 28%);
-  --selection: rgb(0 113 227 / 55%);
-  --success: #8cd4ac;
-  --line: rgb(255 255 255 / 10%);
-  --menu-surface: #1c1c1e;
-  --glass-inset: rgb(0 0 0 / 14%);
   --claude: #e89772;
   --gemini: #a3b9d4;
   --openai: var(--ink);
-  color: var(--ink);
-  --ui-radius-md: 10px;
-  --ui-radius-lg: 14px;
-  --ui-radius-xl: 18px;
-  --ui-radius-2xl: 20px;
-  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', Inter, 'Microsoft YaHei', sans-serif;
-  overflow-x: clip;
 }
 .landing :deep(.home-width) {
   width: min(1200px, 88%);
   margin-inline: auto;
 }
-@media not (prefers-reduced-transparency: reduce) {
-  main { --glass-surface: rgb(10 24 47 / 56%); }
-}
-.landing :deep(.glass-panel), .endpoint, .home-secondary {
-  box-shadow: 0 16px 48px rgb(0 8 24 / 15%);
-}
-.landing :deep(.glass-panel), .endpoint { border-radius: var(--ui-radius-2xl); }
-.landing .brand, h1 {
-  color: var(--ink);
-  font-weight: 600;
-  letter-spacing: -.025em;
-}
-.site-bar {
-  height: var(--bar);
-  padding-top: 8px;
-  pointer-events: none;
-}
-.nav-capsule {
-  --nav-width: min(100% - 144px, 1140px);
-  --compact-width: 980px;
-  position: relative;
-  isolation: isolate;
-  pointer-events: auto;
-  margin-inline: auto;
-  width: var(--nav-width);
-  padding: 4px 6px 4px 16px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-}
+.nav-capsule { --compact-width: 980px; }
 .nav-capsule.is-compact { width: min(var(--nav-width), var(--compact-width)); }
 .nav-capsule::before {
   content: '';
@@ -400,10 +345,8 @@ onMounted(() => {
   }
 }
 @media (min-width: 1560px) {
-  .nav-capsule { --nav-width: min(100% - 160px, 1280px); --compact-width: 1180px; }
+  .nav-capsule { --compact-width: 1180px; }
 }
-.nav-capsule .brand { gap: 7px; font-size: 19px; }
-.nav-capsule .brand img { width: 24px; height: 24px; border-radius: 7px; }
 .top-links {
   margin-inline: auto;
   align-items: center;
@@ -424,17 +367,6 @@ onMounted(() => {
   box-shadow: inset 0 0 0 1px var(--line);
 }
 footer a:hover { color: white; }
-.sign-in, .actions, .home-primary, .home-secondary {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.sign-in, .home-primary, .home-secondary {
-  flex-shrink: 0;
-  justify-content: center;
-  font-weight: 600;
-  transition: background-color .2s, border-color .2s, box-shadow .2s, transform .2s;
-}
 .sign-in {
   order: 1;
   min-height: 32px;
@@ -443,15 +375,6 @@ footer a:hover { color: white; }
   font-size: .875rem;
   font-weight: 500;
   gap: 10px;
-}
-.sign-in, .home-primary {
-  background: var(--primary);
-  color: white;
-}
-.sign-in:hover, .home-primary:hover { background: #0066cc; }
-.actions .home-secondary:hover {
-  background-color: color-mix(in srgb, var(--glass-surface), white 6%);
-  border-color: var(--glass-control-border);
 }
 
 #overview {
@@ -470,71 +393,16 @@ footer a:hover { color: white; }
   .hero { align-content: center; align-items: end; }
 }
 .hero-copy { position: relative; }
-h1 {
-  margin-bottom: 1.65rem;
-  font-size: clamp(2rem, 4.72vw, 4.18rem);
-  line-height: 1.2;
-  text-wrap: balance;
-}
-h1:lang(en) { font-size: clamp(2rem, 4.25vw, 3.68rem); line-height: 1.11; }
-.hero-accent { color: var(--accent); }
-@media screen and (forced-colors: none) {
-  @supports (background-clip: text) {
-    .hero-accent {
-      background: linear-gradient(105deg, var(--accent-light), var(--accent) 48%, #8dafff);
-      background-clip: text;
-      color: transparent;
-    }
-  }
-}
-.hero-copy p {
-  max-width: 29em;
-  font-size: clamp(1rem, 1.24vw, 1.1rem);
-  line-height: 1.85;
-  color: var(--copy);
-  text-wrap: pretty;
-  overflow-wrap: anywhere;
-}
-.actions { margin-top: 2.4rem; flex-wrap: wrap; gap: 14px; }
-.home-primary, .home-secondary {
-  min-height: 51px;
-  padding-inline: 24px;
-  border-radius: 999px;
-  font-size: .96rem;
-}
-.home-primary { min-width: 128px; }
+h1 { margin-bottom: 1.65rem; }
 .visual {
   display: grid;
   justify-items: center;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
-.hero-mark {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: min(100%, 310px, 40svh);
-  /* Keep the card in its original slot while the canvas extends behind it. */
-  height: 120px;
-  pointer-events: none;
-}
-.hero-mark canvas {
-  position: absolute;
-  width: 143%;
-  aspect-ratio: 1;
-  translate: 0 -8%;
-}
-@media (max-width: 767px) {
-  .hero-mark { width: min(48vw, 160px); }
-  .hero-mark canvas { translate: 0 2%; }
-}
-.hero-mark img { width: 80px; }
-@media (prefers-reduced-motion: no-preference) {
-  .hero-mark canvas[data-ready] + img { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hero-mark canvas { visibility: hidden; }
-}
+/* Keep the card in its original slot while the canvas extends behind it. */
+.hero-mark { height: 120px; }
+.hero-mark canvas { width: 143%; translate: 0 -8%; }
 .endpoint {
   z-index: 1;
   width: min(100%, 520px);
@@ -604,38 +472,12 @@ h1:lang(en) { font-size: clamp(2rem, 4.25vw, 3.68rem); line-height: 1.11; }
   padding-block: clamp(3rem, 8svh, 6rem);
   scroll-margin-top: var(--bar);
 }
-.finish-copy {
-  padding: clamp(32px, 4vw, 56px);
-  padding-right: 0;
-  overflow-wrap: anywhere;
-}
-.finish-copy h2 {
-  color: var(--ink);
-  font-size: clamp(1.875rem, 3.35vw, 3rem);
-  font-weight: 400;
-  line-height: 1.17;
-  letter-spacing: -.035em;
-}
-.finish-copy p {
-  margin-top: 16px;
-  font-size: 1rem;
-  line-height: 1.65;
-  color: var(--copy);
-  text-wrap: balance;
-}
-.finish-copy .actions { margin-top: clamp(24px, 2.4vw, 32px); gap: 12px; }
-.finish-copy .actions > a { min-width: min(110px, 40%); min-height: 44px; gap: 8px; font-size: .9rem; }
 footer { border-top: 1px solid var(--line); color: var(--muted); overflow-wrap: anywhere; }
 footer .brand { font-size: 1rem; }
 footer .brand img { width: 26px; height: 26px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .top-links a { transition: background-color .2s, box-shadow .2s; }
-  .home-primary:hover, .home-secondary:hover { transform: translateY(-2px); }
-  .sign-in svg, .home-primary svg, .home-secondary svg { transition: transform .2s; }
-  .sign-in:hover svg, .home-primary:hover svg { transform: translateX(3px); }
-  .home-secondary:hover svg { transform: translateY(2px); }
-  .home-primary:active, .home-secondary:active, .sign-in:active { transform: scale(.97); }
 }
 @media (min-width: 1024px) and (max-height: 780px) {
   .hero { padding-block: 18px 40px; }
@@ -649,8 +491,6 @@ footer .brand img { width: 26px; height: 26px; }
   .landing :deep(.home-width) { width: 91%; }
   .hero { gap: 24px; }
   .hero-copy p { font-size: .96rem; }
-  .home-primary, .home-secondary { padding-inline: 18px; gap: 8px; font-size: .89rem; }
-  .home-primary { min-width: 110px; }
   .endpoint { padding: 16px; }
   .endpoint-line { padding-left: 10px; }
   .address { font-size: .78rem; }
@@ -662,11 +502,8 @@ footer .brand img { width: 26px; height: 26px; }
   .address { font-size: .74rem; }
 }
 @media (max-width: 767px) {
-  .landing { --bar: 64px; }
   .landing :deep(.home-width) { width: calc(100% - 40px); }
   .brand { margin-right: auto; }
-  .nav-capsule { --nav-width: calc(100% - 48px); gap: 6px; }
-  .nav-capsule .brand { font-size: 16px; }
   .sign-in { padding-inline: 12px; gap: 6px; font-size: .83rem; }
   .menu-button[aria-expanded="true"] { background-color: var(--glass-hover); border-radius: 10px; }
   .top-links {
@@ -690,16 +527,11 @@ footer .brand img { width: 26px; height: 26px; }
   }
   .hero-copy { text-align: center; }
   .hero-copy p { margin-inline: auto; font-size: .94rem; line-height: 1.75; text-wrap: balance; }
-  h1 { font-size: clamp(1.8rem, 9.7vw, 3.3rem); margin-bottom: 1rem; }
-  h1:lang(en) { font-size: clamp(1.6rem, 8.3vw, 3rem); }
-  .actions { justify-content: center; margin-top: 1.45rem; gap: 10px; }
-  .home-primary, .home-secondary { font-size: .87rem; min-height: 46px; padding-inline: 16px; gap: 7px; }
+  h1 { margin-bottom: 1rem; }
+  .hero-mark canvas { translate: 0 2%; }
   .visual { max-width: 440px; margin: auto; width: 100%; gap: 9px; }
   .endpoint-line button { min-width: 38px; min-height: 38px; }
   #finish { min-height: calc(100svh - var(--bar) - 10rem); padding-block: 2rem; }
-  .finish-copy { padding: clamp(24px, 5svh, 40px) 16px 24px; }
-  .finish-copy h2 { font-size: clamp(1.65rem, 7.8vw, 2.25rem); }
-  .finish-copy p { font-size: .875rem; margin-top: 12px; }
   footer { justify-content: center; text-align: center; row-gap: 12px; padding-block: 24px; }
   footer .brand, footer > span { width: 100%; justify-content: center; }
 }
@@ -708,10 +540,5 @@ footer .brand img { width: 26px; height: 26px; }
   .endpoint { padding: 14px; }
   .endpoint-info { font-size: .73rem; }
   .address { font-size: .74rem; }
-  .actions:lang(en) > * { flex: 1 0 auto; padding-inline: 10px; }
-}
-@media (max-width: 359px) {
-  .nav-capsule { --nav-width: calc(100% - 16px); gap: 4px; }
-  .home-primary, .home-secondary { padding-inline: 12px; }
 }
 </style>

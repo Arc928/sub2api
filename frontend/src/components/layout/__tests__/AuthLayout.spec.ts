@@ -17,9 +17,9 @@ vi.mock('vue-i18n', async (importOriginal) => ({
   useI18n: () => ({ t: (key: string) => key })
 }))
 
-function mountLayout(homeBackground = true) {
+function mountLayout(fullPage = true) {
   return mount(AuthLayout, {
-    props: { homeBackground },
+    props: { entry: fullPage ? 'login' : undefined },
     slots: { default: '<form />', footer: '<a href="/register">Register</a>' },
     global: { stubs: { LocaleSwitcher: true, RouterLink: RouterLinkStub } }
   })
@@ -32,15 +32,14 @@ afterEach(() => {
 })
 
 describe('AuthLayout', () => {
-  it('keeps the form, custom branding and fallback logo when motion is reduced', async () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  it('keeps the form and branding without loading animations when motion is reduced', async () => {
+    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: true }))
     const wrapper = mountLayout()
     await flushPromises()
     expect(wrapper.get('main form').exists()).toBe(true)
-    expect(wrapper.get('main a').attributes('href')).toBe('/register')
+    expect(wrapper.get('main a[href="/register"]').text()).toBe('Register')
     expect(wrapper.get('header img').attributes('src')).toBe(settings.siteLogo)
-    expect(wrapper.get('canvas[data-auth-art] + img').attributes('src')).toBe(settings.siteLogo)
-    expect(wrapper.get('main').text()).toContain('Custom tagline')
+    expect(wrapper.get('header').text()).toContain(settings.siteName)
     expect(document.querySelector('script[src^="/fluid/"]')).toBeNull()
     wrapper.unmount()
   })
@@ -61,24 +60,20 @@ describe('AuthLayout', () => {
   })
 
   it('starts the lightweight effect on the visible auth canvas and cleans up on exit', async () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }))
     vi.stubGlobal('IntersectionObserver', undefined)
     vi.stubGlobal('requestAnimationFrame', () => 1)
     const dispose = vi.fn()
-    const particles = vi.fn(() => ({ frame: vi.fn(), dispose }))
-    vi.stubGlobal('Sub2APIHomeEffects', { particles })
+    const fluid = vi.fn(() => ({ frame: vi.fn(), dispose }))
+    vi.stubGlobal('Sub2APIHomeEffects', { fluid })
     const wrapper = mountLayout()
     await flushPromises()
-    const canvas = wrapper.get('canvas[data-auth-art]')
-    expect(canvas.attributes('data-patterns')).toBe('ai openai grok')
-    expect(wrapper.findAll('canvas')).toHaveLength(2)
-    for (const script of ['vendor-svgs', 'particle-bg']) {
-      const node = document.querySelector(`script[src^="/fluid/${script}.js"]`)
-      expect(node).not.toBeNull()
-      node!.dispatchEvent(new Event('load'))
-      await flushPromises()
-    }
-    expect(particles).toHaveBeenCalledWith(canvas.element, true)
+    const canvas = wrapper.get('canvas.fluid-bg')
+    const script = document.querySelector('script[src^="/fluid/fluid-bg.js"]')
+    script!.dispatchEvent(new Event('load'))
+    await flushPromises()
+    expect(fluid).toHaveBeenCalledWith(canvas.element, true)
+    expect(document.querySelector('script[src^="/fluid/particle-bg.js"]')).toBeNull()
     wrapper.unmount()
     expect(dispose).toHaveBeenCalledOnce()
   })

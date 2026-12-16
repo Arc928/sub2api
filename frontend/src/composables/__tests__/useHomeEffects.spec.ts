@@ -32,6 +32,9 @@ describe('home effect lifecycle', () => {
         this.targets.push(canvas)
         setInView(true, canvas)
       }
+      unobserve(canvas: Element) {
+        this.targets = this.targets.filter(target => target !== canvas)
+      }
       disconnect = disconnect
     })
     vi.stubGlobal('requestAnimationFrame', schedule)
@@ -47,13 +50,13 @@ describe('home effect lifecycle', () => {
     vi.unstubAllGlobals()
   })
 
-  async function mountEffects(lightweight = false) {
+  async function mountEffects(lightweight = false, withParticles = true) {
     const { useHomeEffects } = await import('../useHomeEffects')
     const fluidCanvas = ref<HTMLCanvasElement | null>(null)
     const particleCanvas = ref<HTMLCanvasElement | null>(null)
     scope.run(() => useHomeEffects(fluidCanvas, particleCanvas, lightweight))
     fluidCanvas.value = document.createElement('canvas')
-    particleCanvas.value = document.createElement('canvas')
+    if (withParticles) particleCanvas.value = document.createElement('canvas')
     await nextTick()
     return { fluidCanvas, particleCanvas }
   }
@@ -71,18 +74,39 @@ describe('home effect lifecycle', () => {
     await finishScript('particle-bg')
   }
 
-  it('restarts on replacement canvases and disposes the previous animations', async () => {
+  it('starts fluid without particle assets and keeps it running when particles appear', async () => {
+    const { fluidCanvas, particleCanvas } = await mountEffects(true, false)
+    await finishScript('fluid-bg')
+
+    expect(fluid).toHaveBeenCalledWith(fluidCanvas.value, true)
+    expect(document.querySelector('script[src^="/fluid/vendor-svgs.js"]')).toBeNull()
+    expect(document.querySelector('script[src^="/fluid/particle-bg.js"]')).toBeNull()
+    expect(schedule).toHaveBeenCalledOnce()
+
+    particleCanvas.value = document.createElement('canvas')
+    await nextTick()
+    await finishScript('vendor-svgs')
+    await finishScript('particle-bg')
+
+    expect(particles).toHaveBeenCalledWith(particleCanvas.value, true)
+    expect(fluid).toHaveBeenCalledOnce()
+    expect(fluidCleanup).not.toHaveBeenCalled()
+    expect(schedule).toHaveBeenCalledOnce()
+  })
+
+  it('restarts replaced particles without disposing the fluid', async () => {
     const refs = await mountEffects()
     await loadAll()
     const replacement = document.createElement('canvas')
     refs.particleCanvas.value = replacement
     await flushPromises()
 
-    expect(fluidCleanup).toHaveBeenCalledOnce()
+    expect(fluidCleanup).not.toHaveBeenCalled()
     expect(particleCleanup).toHaveBeenCalledOnce()
     expect(particles).toHaveBeenLastCalledWith(replacement, false)
     expect(document.querySelectorAll('script[src^="/fluid/"]')).toHaveLength(3)
     scope.stop()
+    expect(fluidCleanup).toHaveBeenCalledOnce()
     expect(particleCleanup).toHaveBeenCalledTimes(2)
   })
 

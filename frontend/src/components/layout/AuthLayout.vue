@@ -1,38 +1,48 @@
 <template>
-  <div v-if="homeBackground" class="auth-shell public-page">
-    <header class="auth-header">
-      <component
-        :is="appStore.backendModeEnabled ? 'div' : 'RouterLink'"
-        v-if="settingsLoaded"
-        class="brand"
-        v-bind="appStore.backendModeEnabled ? {} : { to: '/home' }"
-      >
-        <img :src="siteLogo || '/logo.svg'" alt="" />
-        <span class="truncate">{{ siteName }}</span>
-      </component>
-      <div class="auth-tools">
-        <router-link v-if="settingsLoaded && !appStore.backendModeEnabled" to="/home" class="back-home">
-          <Icon name="arrowLeft" size="sm" aria-hidden="true" />
-          {{ t('auth.backToHome') }}
-        </router-link>
-        <div class="language">
-          <Icon name="globe" size="sm" aria-hidden="true" />
-          <LocaleSwitcher />
+  <div v-if="entry" class="auth-entry public-page">
+    <header class="site-bar">
+      <div class="auth-header nav-capsule">
+        <component
+          :is="appStore.backendModeEnabled ? 'div' : 'RouterLink'"
+          v-if="settingsLoaded"
+          class="brand"
+          v-bind="appStore.backendModeEnabled ? {} : { to: '/home' }"
+        >
+          <img :src="siteLogo || '/logo.svg'" alt="" />
+          <span class="truncate">{{ siteName }}</span>
+        </component>
+        <div class="auth-tools">
+          <router-link v-if="settingsLoaded && !appStore.backendModeEnabled" to="/home" class="back-home">
+            <Icon name="arrowLeft" size="sm" aria-hidden="true" />
+            {{ t('auth.backToHome') }}
+          </router-link>
+          <div class="language">
+            <Icon name="globe" size="sm" aria-hidden="true" />
+            <LocaleSwitcher />
+          </div>
         </div>
       </div>
     </header>
 
+    <HomeBackground class="overview-sky fixed" :site-name="siteName" :hero-canvas="null" lightweight />
     <main class="auth-main">
-      <AuthArtwork
+      <HomeFinishPanel
+        v-if="isDesktop"
+        class="entry-panel"
         :site-name="siteName"
-        :logo="siteLogo || '/logo.svg'"
-        :subtitle="appStore.cachedPublicSettings?.site_subtitle || ''"
-        particle-patterns="ai openai grok"
+        :primary="accountLink"
+        :show-model-plaza="showModelPlaza"
+        :setup-url="setupUrl"
       />
-      <div class="auth-card public-panel">
+      <div class="auth-card glass-panel">
         <slot />
-        <div v-if="$slots.footer" class="auth-links">
-          <slot name="footer" />
+        <div v-if="accountLink || $slots.footer" class="auth-links">
+          <slot name="footer">
+            <p v-if="accountLink">
+              {{ entry === 'register' ? t('auth.alreadyHaveAccount') : t('auth.dontHaveAccount') }}
+              <router-link :to="accountLink.to">{{ accountLink.label }}</router-link>
+            </p>
+          </slot>
         </div>
       </div>
     </main>
@@ -60,23 +70,49 @@
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores'
 import { useDarkPage } from '@/composables/useDarkPage'
 import { sanitizeUrl } from '@/utils/url'
-import AuthArtwork from '@/components/auth/AuthArtwork.vue'
+import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
+import type { PublicSettings } from '@/types'
+import HomeFinishPanel from '@/components/home/HomeFinishPanel.vue'
+import HomeBackground from '@/components/home/HomeBackground.vue'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import Icon from '@/components/icons/Icon.vue'
 import '@/styles/public-page.css'
 
-const props = withDefaults(defineProps<{ homeBackground?: boolean }>(), { homeBackground: false })
-useDarkPage(() => props.homeBackground)
+const props = defineProps<{
+  entry?: 'login' | 'register' | 'forgot-password' | 'email-verify' | 'reset-password'
+  settings?: PublicSettings
+}>()
+useDarkPage(() => !!props.entry)
 
 const { t } = useI18n()
 const appStore = useAppStore()
 
-const siteName = computed(() => appStore.siteName || 'Sub2API')
-const siteLogo = computed(() => sanitizeUrl(appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }))
+const isDesktop = props.entry && useMediaQuery('(min-width: 941px)')
+const accountLink = computed(() => {
+  if (props.entry !== 'login') return { to: '/login', label: t('auth.signIn') }
+  if (props.settings?.registration_enabled && !props.settings.backend_mode_enabled) {
+    return { to: '/register', label: t('auth.signUp') }
+  }
+  return undefined
+})
+const publicNavigation = computed(() => {
+  const settings = props.settings ?? appStore.cachedPublicSettings
+  return appStore.backendModeEnabled || settings?.backend_mode_enabled ? undefined : settings
+})
+const showModelPlaza = computed(() =>
+  !publicNavigation.value?.model_plaza_require_auth && resolveFeatureFlag(publicNavigation.value, FeatureFlags.modelPlaza)
+)
+const setupUrl = computed(() =>
+  publicNavigation.value && !publicNavigation.value.home_content?.trim() ? '/home#quickstart' : undefined
+)
+
+const siteName = computed(() => props.settings?.site_name || appStore.cachedPublicSettings?.site_name || appStore.siteName || 'Sub2API')
+const siteLogo = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.site_logo || appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }))
 const siteSubtitle = computed(() => appStore.cachedPublicSettings?.site_subtitle || 'Subscription to API Conversion Platform')
 const settingsLoaded = computed(() => appStore.publicSettingsLoaded)
 const currentYear = new Date().getFullYear()
@@ -87,9 +123,8 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.auth-shell {
-  --ui-radius-lg: 12px;
-  --ui-radius-xl: 16px;
+.auth-entry {
+  --error: #ff919b;
   --ui-dark-300: 160 180 205;
   --ui-dark-400: 153 175 204;
   --ui-dark-500: 118 143 178;
@@ -101,27 +136,17 @@ onMounted(() => {
   flex-direction: column;
   min-height: 100vh;
   min-height: 100svh;
-  overflow: clip;
 }
+header { position: relative; z-index: 2; }
 .auth-header, .auth-tools, .back-home {
   display: flex;
   align-items: center;
-}
-.auth-header {
-  position: relative;
-  z-index: 2;
-  width: min(1200px, 88%);
-  height: 80px;
-  margin-inline: auto;
-  gap: 16px;
 }
 .auth-tools {
   margin-left: auto;
   flex: none;
   gap: 6px;
-  padding: 4px;
-  border-radius: 999px;
-  color: white;
+  color: var(--ink, white);
   font-size: 13px;
 }
 .back-home {
@@ -133,21 +158,31 @@ onMounted(() => {
 }
 .back-home:hover { background: var(--glass-hover); }
 .auth-main {
-  flex: 1;
   display: grid;
-  width: min(88%, 1100px);
-  margin-inline: auto;
-  grid-template-columns: minmax(0, 1fr) clamp(398px, 38vw, 456px);
-  align-items: center;
-  gap: clamp(48px, 8vw, 120px);
-  padding-block: 20px 34px;
+  margin: auto;
 }
-
-.auth-card {
-  min-width: 0;
-  padding: clamp(30px, 3vw, 42px);
-  border-radius: clamp(24px, 3vw, 36px);
+@media (min-width: 941px) {
+  .auth-main {
+    width: min(91%, 1280px);
+    grid-template-columns: minmax(0, 1fr) max(398px, 40%);
+    overflow: clip;
+    border: 1px solid var(--glass-control-border);
+    border-radius: var(--ui-radius-2xl);
+    box-shadow: 0 24px 72px rgb(0 8 24 / 28%);
+  }
+  .auth-entry .auth-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: clamp(472px, min(40vw, 72svh), 600px);
+    padding: clamp(32px, 5svh, 48px) clamp(30px, 3.5vw, 52px);
+    border: 0;
+    border-left: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+  }
 }
+.auth-card { min-width: 0; }
 .auth-card :deep(.auth-content),
 .auth-card :deep(.auth-form) {
   display: flex;
@@ -161,7 +196,7 @@ onMounted(() => {
   letter-spacing: -.025em;
   line-height: 1.25;
   text-wrap: balance;
-  color: #f8fbff;
+  color: var(--ink, #f8fbff);
 }
 .auth-card :deep(.auth-heading p) {
   margin-top: 8px;
@@ -170,7 +205,7 @@ onMounted(() => {
   overflow-wrap: anywhere;
 }
 .auth-card :deep(.input-label) {
-  color: #e4efff;
+  color: var(--ink, #e4efff);
   font-weight: 500;
   margin-bottom: 8px;
 }
@@ -183,7 +218,7 @@ onMounted(() => {
   position: relative;
   display: flex;
   align-items: center;
-  color: #dae7f8;
+  color: var(--ink, #dae7f8);
 }
 .auth-card :deep(.auth-field > svg) {
   position: absolute;
@@ -204,27 +239,28 @@ onMounted(() => {
 }
 .auth-card :deep(.password-toggle:hover:enabled) { background-color: #bbdcff0e; color: #eefaff; }
 .auth-card :deep(.password-toggle:focus-visible) { outline-offset: -2px; }
+.auth-card :deep(.password-toggle:disabled) { opacity: .55; cursor: not-allowed; }
 
 .auth-card :deep(.input) {
   min-width: 0;
   height: 50px;
-  border-radius: 999px;
+  border-radius: var(--ui-radius-lg);
   border: 1px solid var(--glass-control-border);
-  background: var(--glass-control);
+  background: var(--glass-inset);
   color: white;
   caret-color: white;
   box-shadow: none;
   transition: background-color .18s, border-color .18s, box-shadow .18s;
 }
-.auth-card :deep(.input::placeholder) { color: #e0e7f3; }
+.auth-card :deep(.input::placeholder) { color: var(--muted); }
 .auth-card :deep(.input:where(:hover:enabled)) { border-color: #ffffff61; }
 .auth-card :deep(.input:focus) {
-  background-color: var(--glass-hover);
-  border-color: #ffffffbf;
-  box-shadow: 0 0 0 3px #ffffff1a;
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-line);
 }
-.auth-card :deep(.input.input-valid) { border-color: #53d6b7; }
-.auth-card :deep(.input.input-error) { border-color: #ff919b; }
+.auth-card :deep(.input.input-valid) { border-color: var(--success, #53d6b7); }
+.auth-card :deep(.input.input-error) { border-color: var(--error); }
 .auth-card :deep(.input.input-error:focus) { box-shadow: 0 0 0 3px #ff919b20; }
 .auth-card :deep(.input:disabled) { opacity: .72; }
 .auth-card :deep(.input:-webkit-autofill) {
@@ -268,6 +304,7 @@ onMounted(() => {
   transition: background-color .18s, border-color .18s, box-shadow .2s, filter .18s;
 }
 .auth-card :deep(.btn-primary) {
+  border-color: transparent;
   min-height: 50px;
   gap: 10px;
   font-size: 15px;
@@ -305,55 +342,65 @@ onMounted(() => {
   text-align: center;
   color: var(--muted);
 }
-.auth-links :deep(button), .auth-card :deep(a:not(.btn)) {
+.auth-links :deep(button:not(.btn)), .auth-card :deep(a:not(.btn)) {
   color: var(--accent);
   font-weight: 540;
   transition: color .18s;
 }
-.auth-links :deep(button:hover), .auth-card :deep(a:not(.btn):hover) { color: #e1faff; }
+.auth-links :deep(button:not(.btn):hover), .auth-card :deep(a:not(.btn):hover) { color: var(--accent-light); }
 .copyright {
   padding: 20px 18px 26px;
   text-align: center;
   font-size: 12px;
-  color: #869ab8;
+  color: var(--muted);
   overflow-wrap: anywhere;
+}
+
+@media (min-width: 1200px) {
+  .auth-entry .auth-card {
+    --control-height: clamp(50px, 7.2svh, 56px);
+    font-size: 15px;
+  }
+  .auth-entry .auth-card :deep(.auth-heading h1) { font-size: clamp(32px, 2.5vw, 36px); }
+  .auth-entry .auth-card :deep(.input-label) { font-size: inherit; }
+  .auth-entry .auth-card :deep(.input:not(.verification-code)) { height: var(--control-height); font-size: 16px; }
+  .auth-entry .auth-card :deep(.btn-primary) { min-height: var(--control-height); font-size: 16px; }
 }
 
 /* Keep long registration forms comfortable on shorter screens. */
 .auth-card :deep(.registration) { gap: 22px; }
 .auth-card :deep(.registration .auth-form) { gap: 15px; }
-.auth-card :deep(.registration .input) { height: 46px; }
+.auth-card :deep(.registration .input) { height: var(--control-height, 46px); }
 .auth-card :deep(.registration .input-label) { margin-bottom: 6px; }
+@media (min-width: 941px) {
+  .auth-entry .auth-card:has(.registration) {
+    --control-height: clamp(44px, 6svh, 52px);
+    padding-block: clamp(24px, 3.5svh, 40px);
+  }
+  .auth-card :deep(.registration .auth-form) { gap: clamp(12px, 1.7svh, 16px); }
+  .auth-card:has(.registration) .auth-links { margin-top: 16px; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  .auth-card :deep(.login-arrow), .back-home > svg { transition: transform .2s; }
-  .auth-card :deep(.btn-primary:hover:enabled .login-arrow) { transform: translateX(3px); }
+  .auth-card :deep(.auth-arrow), .back-home > svg { transition: transform .2s; }
+  .auth-card :deep(.btn-primary:hover:enabled .auth-arrow) { transform: translateX(3px); }
   .back-home:hover > svg { transform: translateX(-3px); }
 }
 @media (max-height: 900px) {
-  .auth-main { padding-block: 12px 20px; }
-  .auth-card { padding-block: 30px; }
   .auth-links { margin-top: 22px; }
   .copyright { padding-block: 12px 20px; }
-}
-@media (max-width: 1023px) {
-  .auth-header, .auth-main { width: 91%; }
 }
 @media (max-width: 940px) {
   .auth-main {
     width: min(456px, 100% - 32px);
     grid-template-columns: minmax(0, 1fr);
-    align-content: center;
-    gap: 12px;
     padding-block: 4px 10px;
   }
   .auth-card { padding: clamp(24px, 7vw, 36px); }
-  .auth-main:has(.registration) { --art-width: clamp(164px, 100svh - 660px, 250px); }
   .auth-card :deep(.registration .auth-form) { gap: 12px; }
   .auth-card :deep(.input:not([inputmode="numeric"])) { font-size: 16px; }
   .copyright { padding: 20px 16px; }
 }
 @media (max-width: 767px) {
-  .auth-header { width: calc(100% - 40px); height: 64px; gap: 8px; }
   .auth-card { padding-inline: clamp(18px, 5.6vw, 32px); }
   .auth-card :deep(.auth-content) { gap: 20px; }
   .auth-card :deep(.auth-form) { gap: 16px; }
@@ -365,7 +412,7 @@ onMounted(() => {
   .copyright { padding-block: 10px 16px; }
 }
 @media (max-width: 405px) {
-  .back-home { display: none; }
+  .nav-capsule .back-home { gap: 4px; padding-inline: 6px; }
   .auth-card :deep(.auth-field .input::placeholder) { font-size: clamp(13px, 4vw, 15px); }
 }
 @media (max-width: 359px) {

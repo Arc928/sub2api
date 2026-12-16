@@ -76,7 +76,6 @@ function mountLogin() {
   const wrapper = mount(LoginView, {
     global: {
       stubs: {
-        AuthArtwork: true,
         LocaleSwitcher: true,
         DingTalkOAuthSection: true,
         EmailOAuthButtons: true,
@@ -190,22 +189,51 @@ describe('LoginView', () => {
     expect(submit.element.disabled).toBe(true)
   })
 
-  it('shows the registration entry when registration is enabled', async () => {
+  it.each([
+    {
+      name: 'registration and public model plaza',
+      settings: { registration_enabled: true, model_plaza_enabled: true },
+      links: ['/model-plaza', '/register'],
+    },
+    {
+      name: 'both features disabled',
+      settings: { registration_enabled: false, model_plaza_enabled: false },
+      links: ['/home#quickstart'],
+    },
+    {
+      name: 'private model plaza',
+      settings: { registration_enabled: true, model_plaza_enabled: true, model_plaza_require_auth: true },
+      links: ['/home#quickstart', '/register'],
+    },
+    {
+      name: 'backend mode',
+      settings: { backend_mode_enabled: true, registration_enabled: true, model_plaza_enabled: true },
+      links: [],
+    },
+    {
+      name: 'custom homepage',
+      settings: { registration_enabled: false, home_content: '<main>Custom homepage</main>' },
+      links: [],
+    },
+  ])('shows only usable artwork links for $name', async ({ settings, links }) => {
+    getPublicSettingsMock.mockResolvedValueOnce({ ...publicSettings, ...settings })
     const wrapper = mountLogin()
     await flushPromises()
 
-    expect(wrapper.text()).toContain('auth.signUp')
+    const artworkLinks = wrapper.get('.entry-panel').findAll('a').map(link => link.attributes('href'))
+    expect(artworkLinks.sort()).toEqual(links)
+    expect(wrapper.find('.auth-links a[href="/register"]').exists()).toBe(links.includes('/register'))
   })
 
-  it('hides the registration entry when registration is disabled', async () => {
-    getPublicSettingsMock.mockResolvedValueOnce({
-      ...publicSettings,
-      registration_enabled: false
-    })
-
+  it('keeps the form and backdrop without mounting the finish panel on mobile', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => Object.assign(new EventTarget(), {
+      matches: query.includes('prefers-reduced-motion'),
+    }))
     const wrapper = mountLogin()
     await flushPromises()
 
-    expect(wrapper.text()).not.toContain('auth.signUp')
+    expect(wrapper.find('.entry-panel').exists()).toBe(false)
+    expect(wrapper.find('.landing-backdrop.fixed canvas.fluid-bg').exists()).toBe(true)
+    expect(wrapper.get('main form').exists()).toBe(true)
   })
 })

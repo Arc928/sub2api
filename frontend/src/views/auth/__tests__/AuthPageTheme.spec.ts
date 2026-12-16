@@ -5,8 +5,13 @@ import EmailVerifyView from '../EmailVerifyView.vue'
 import ForgotPasswordView from '../ForgotPasswordView.vue'
 import ResetPasswordView from '../ResetPasswordView.vue'
 
+const { route, resetPassword } = vi.hoisted(() => ({
+  route: { query: { email: 'user@example.com', token: 'reset-token' } },
+  resetPassword: vi.fn()
+}))
+
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: { email: 'user@example.com', token: 'reset-token' } }),
+  useRoute: () => route,
   useRouter: () => ({ push: vi.fn() })
 }))
 vi.mock('vue-i18n', () => ({
@@ -15,9 +20,10 @@ vi.mock('vue-i18n', () => ({
 }))
 vi.mock('@/stores', () => ({
   useAuthStore: () => ({}),
-  useAppStore: () => ({ showError: vi.fn(), fetchPublicSettings: vi.fn() })
+  useAppStore: () => ({ showError: vi.fn(), showSuccess: vi.fn(), fetchPublicSettings: vi.fn() })
 }))
 vi.mock('@/api/auth', () => ({
+  resetPassword,
   getPublicSettings: async () => ({
     registration_enabled: true,
     turnstile_enabled: true,
@@ -28,6 +34,8 @@ vi.mock('@/api/auth', () => ({
 }))
 
 afterEach(() => {
+  route.query.token = 'reset-token'
+  resetPassword.mockReset()
   vi.unstubAllGlobals()
   sessionStorage.removeItem('register_data')
   localStorage.removeItem('theme')
@@ -35,9 +43,55 @@ afterEach(() => {
 })
 
 describe('Authentication page themes', () => {
+  function mountResetPassword() {
+    return mount(ResetPasswordView, {
+      global: { stubs: {
+        LocaleSwitcher: true,
+        RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
+        Icon: true
+      } }
+    })
+  }
+
+  it('offers a new reset link instead of a password form when the token is missing', async () => {
+    route.query.token = ''
+    const wrapper = mountResetPassword()
+    try {
+      await flushPromises()
+      expect(wrapper.find('form').exists()).toBe(false)
+      expect(wrapper.get('[role="status"]').text()).toContain('auth.invalidResetLink')
+      expect(wrapper.get('a[href="/forgot-password"]').text()).toContain('auth.requestNewResetLink')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('keeps the reset form on mismatch and shows the login action after a successful reset', async () => {
+    const wrapper = mountResetPassword()
+    try {
+      await flushPromises()
+      const card = wrapper.get('.auth-card')
+      await card.get('#password').setValue('example-new-password')
+      await card.get('#confirmPassword').setValue('different-password')
+      await card.get('form').trigger('submit')
+      expect(card.get('#confirmPassword').attributes('aria-invalid')).toBe('true')
+      expect(resetPassword).not.toHaveBeenCalled()
+
+      await card.get('#confirmPassword').setValue('example-new-password')
+      await card.get('form').trigger('submit')
+      await flushPromises()
+      expect(resetPassword).toHaveBeenCalledWith({ ...route.query, new_password: 'example-new-password' })
+      expect(card.find('form').exists()).toBe(false)
+      expect(card.get('[role="status"]').text()).toContain('auth.passwordResetSuccess')
+      expect(card.get('a[href="/login"]').text()).toContain('auth.backToLogin')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('omits the email delivery message when the registration session has expired', async () => {
     const wrapper = mount(EmailVerifyView, {
-      global: { stubs: { AuthArtwork: true, LocaleSwitcher: true, RouterLink: true, Icon: true } }
+      global: { stubs: { LocaleSwitcher: true, RouterLink: true, Icon: true } }
     })
     try {
       await flushPromises()
@@ -64,7 +118,7 @@ describe('Authentication page themes', () => {
     }
 
     const wrapper = mount(view, {
-      global: { stubs: { AuthArtwork: true, LocaleSwitcher: true, RouterLink: true, Icon: true } }
+      global: { stubs: { LocaleSwitcher: true, RouterLink: true, Icon: true } }
     })
     try {
       await flushPromises()

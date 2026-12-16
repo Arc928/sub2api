@@ -1,5 +1,5 @@
 <template>
-  <AuthLayout home-background>
+  <AuthLayout entry="login" :settings="publicSettings">
     <div class="auth-content">
       <div class="auth-heading">
         <h1>{{ t('auth.welcomeBack') }}</h1>
@@ -117,7 +117,7 @@
             ></path>
           </svg>
           {{ isLoading ? t('auth.signingIn') : t('auth.signIn') }}
-          <Icon v-if="!isLoading" class="login-arrow" name="arrowRight" :stroke-width="1.8" aria-hidden="true" />
+          <Icon v-if="!isLoading" class="auth-arrow" name="arrowRight" size="sm" aria-hidden="true" />
         </button>
 
         <LoginAgreementPrompt
@@ -182,14 +182,6 @@
         </div>
       </form>
     </div>
-
-    <!-- Footer -->
-    <template v-if="!backendModeEnabled && publicSettingsLoaded && registrationEnabled" #footer>
-      <p>
-        {{ t('auth.dontHaveAccount') }}
-        <router-link to="/register">{{ t('auth.signUp') }}</router-link>
-      </p>
-    </template>
   </AuthLayout>
 
   <!-- 2FA Modal -->
@@ -204,7 +196,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, reactive, onMounted, watch } from 'vue'
+import { computed, ref, shallowRef, reactive, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { AuthLayout } from '@/components/layout'
@@ -229,6 +221,7 @@ import {
 import type {
   ActionCaptchaRequestProof,
   LoginAgreementDocument,
+  PublicSettings,
   TotpLoginResponse
 } from '@/types'
 import { extractI18nErrorMessage } from '@/utils/apiError'
@@ -252,7 +245,7 @@ const showPassword = ref<boolean>(false)
 const publicSettingsLoaded = ref<boolean>(false)
 
 // Public settings
-const registrationEnabled = ref<boolean>(false)
+const publicSettings = shallowRef<PublicSettings>()
 const turnstileEnabled = ref<boolean>(false)
 const turnstileSiteKey = ref<string>('')
 const tencentCaptchaEnabled = ref<boolean>(false)
@@ -364,7 +357,7 @@ onMounted(async () => {
 
   try {
     const settings = await getPublicSettings()
-    registrationEnabled.value = settings.registration_enabled === true
+    publicSettings.value = settings
     turnstileEnabled.value = settings.turnstile_enabled
     turnstileSiteKey.value = settings.turnstile_site_key || ''
     tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
@@ -382,7 +375,6 @@ onMounted(async () => {
     oidcOAuthProviderName.value = settings.oidc_oauth_provider_name || 'OIDC'
     githubOAuthEnabled.value = settings.github_oauth_enabled
     googleOAuthEnabled.value = settings.google_oauth_enabled
-    backendModeEnabled.value = settings.backend_mode_enabled
     passwordResetEnabled.value = settings.password_reset_enabled
     passkeyEnabled.value = settings.passkey_enabled === true
     applyLoginAgreementSettings(settings)

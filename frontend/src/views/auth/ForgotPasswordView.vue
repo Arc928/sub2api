@@ -1,37 +1,19 @@
 <template>
-  <AuthLayout home-background>
+  <AuthLayout entry="forgot-password" :settings="publicSettings">
     <div class="auth-content">
       <div class="auth-heading">
         <h1>{{ t('auth.forgotPasswordTitle') }}</h1>
-        <p v-if="!isSubmitted">{{ t('auth.forgotPasswordHint') }}</p>
+        <p v-if="!isSubmitted" class="text-balance">{{ t('auth.forgotPasswordHint') }}</p>
       </div>
 
       <!-- Success State -->
-      <div v-if="isSubmitted" class="space-y-6">
-        <div class="auth-notice success p-6">
-          <div class="flex flex-col items-center gap-4 text-center">
-            <div class="notice-icon">
-              <Icon name="checkCircle" size="lg" aria-hidden="true" />
-            </div>
-            <div>
-              <h3 class="text-lg font-semibold">
-                {{ t('auth.resetEmailSent') }}
-              </h3>
-              <p class="mt-2">
-                {{ t('auth.resetEmailSentHint') }}
-              </p>
-            </div>
-          </div>
+      <div v-if="isSubmitted" role="status" class="auth-notice success flex flex-col items-center gap-4 p-6 text-center">
+        <div class="notice-icon">
+          <Icon name="checkCircle" size="lg" aria-hidden="true" />
         </div>
-
-        <div class="text-center">
-          <router-link
-            to="/login"
-            class="inline-flex items-center gap-2"
-          >
-            <Icon name="arrowLeft" size="sm" />
-            {{ t('auth.backToLogin') }}
-          </router-link>
+        <div>
+          <h3 class="text-lg font-semibold">{{ t('auth.resetEmailSent') }}</h3>
+          <p class="mt-2">{{ t('auth.resetEmailSentHint') }}</p>
         </div>
       </div>
 
@@ -53,6 +35,7 @@
               autocomplete="email"
               :disabled="isLoading"
               class="input pl-11"
+              :aria-invalid="!!errors.email"
               :class="{ 'input-error': errors.email }"
               :placeholder="t('auth.emailPlaceholder')"
             />
@@ -84,10 +67,12 @@
           type="submit"
           :disabled="isLoading || (turnstileEnabled && !turnstileToken)"
           class="btn btn-primary w-full"
+          :aria-busy="isLoading"
         >
           <svg
             v-if="isLoading"
             class="h-4 w-4 animate-spin"
+            aria-hidden="true"
             fill="none"
             viewBox="0 0 24 24"
           >
@@ -105,32 +90,35 @@
               d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
             ></path>
           </svg>
-          <Icon v-else name="mail" size="md" />
           {{ isLoading ? t('auth.sendingResetLink') : t('auth.sendResetLink') }}
+          <Icon v-if="!isLoading" class="auth-arrow" name="arrowRight" size="sm" aria-hidden="true" />
         </button>
       </form>
     </div>
 
     <!-- Footer -->
-    <template v-if="!isSubmitted" #footer>
-      <p>
+    <template #footer>
+      <router-link v-if="isSubmitted" to="/login" class="btn btn-primary w-full">
+        <Icon name="arrowLeft" size="sm" aria-hidden="true" />
+        {{ t('auth.backToLogin') }}
+      </router-link>
+      <p v-else>
         {{ t('auth.rememberedPassword') }}
-        <router-link to="/login">
-          {{ t('auth.signIn') }}
-        </router-link>
+        <router-link to="/login">{{ t('auth.signIn') }}</router-link>
       </p>
     </template>
   </AuthLayout>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, reactive, onMounted, watch } from 'vue'
+import { computed, ref, shallowRef, reactive, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AuthLayout } from '@/components/layout'
 import Icon from '@/components/icons/Icon.vue'
 import TurnstileWidget from '@/components/CaptchaChallenge.vue'
 import { useAppStore } from '@/stores'
 import { getPublicSettings, forgotPassword } from '@/api/auth'
+import type { PublicSettings } from '@/types'
 
 const { t } = useI18n()
 
@@ -145,6 +133,7 @@ const isSubmitted = ref<boolean>(false)
 const errorMessage = ref<string>('')
 
 // Public settings
+const publicSettings = shallowRef<PublicSettings>()
 const turnstileEnabled = ref<boolean>(false)
 const turnstileSiteKey = ref<string>('')
 const tencentCaptchaEnabled = ref<boolean>(false)
@@ -198,6 +187,7 @@ watch(validationToastMessage, (value, previousValue) => {
 onMounted(async () => {
   try {
     const settings = await getPublicSettings()
+    publicSettings.value = settings
     turnstileEnabled.value = settings.turnstile_enabled
     turnstileSiteKey.value = settings.turnstile_site_key || ''
     tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
@@ -322,16 +312,3 @@ async function handleSubmit(): Promise<void> {
   }
 }
 </script>
-
-<style scoped>
-.fade-enter-active,
-.fade-leave-active {
-  transition: all 0.3s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-  transform: translateY(-8px);
-}
-</style>
