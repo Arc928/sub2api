@@ -16,22 +16,20 @@ export default {
     goToDashboard: '进入控制台',
     // 新增：面向用户的价值主张
     heroSubtitle: '一个密钥，畅用多个 AI 模型',
-    heroEyebrow: 'AI API GATEWAY',
     heroTitleLine1: '一个 API Key',
     heroTitleLine2: '接入所有',
     heroTitleLine3: '编程 Agent',
-    heroDescription: '用 {site} 连接 Claude Code、Codex、Gemini CLI 和 OpenAI 兼容客户端。统一管理模型路由，按实际用量计费。',
+    heroDescription: '用 {site} 连接 Claude Code、Codex、OpenCode 等编程工具。统一管理模型路由，按实际用量计费。',
     guide: {
       nav: '页面导航', status: '状态', affiliate: '推广合作', models: '模型', browse: '浏览模型',
-      start: '查看接入方式', supported: '支持', compatible: 'OpenAI 兼容客户端',
+      start: '查看接入方式', supported: '兼容的编程工具',
       quickstart: {
         label: '接入', title: '只改一个地址，', accent: '工作流照旧。',
         intro: '把网关地址和密钥填进你常用的工具，项目里的代码和操作习惯都可以保留。',
         one: '支持 Messages、Responses、Gemini 和 Chat Completions',
         two: '使用同一网关地址，按密钥所属分组选择模型',
         three: '保留工具调用和流式输出',
-        client: '客户端', terminal: '终端', hint: '将 sk-... 换成在控制台创建的密钥，再运行示例。',
-        codexHint: '将配置合并到 ~/.codex/config.toml，在终端设置环境变量 GATEWAY_API_KEY 后启动 Codex。'
+        client: '客户端'
       },
       routing: {
         label: '路由', title: '换渠道，', accent: '不用改配置',
@@ -39,15 +37,18 @@ export default {
         one: '一个地址接收多种协议的请求',
         two: '在控制台切换兼容分组，保留原来的密钥',
         three: '每把密钥可单独限额、设定到期时间或停用',
-        diagram: '各客户端通过同一网关访问对应的模型渠道', gateway: '统一网关'
+        diagram: '各客户端通过同一网关访问对应的模型渠道', gateway: '统一网关',
+        request: '发送请求', routing: '选择渠道', response: '模型响应', returning: '返回结果', done: '已完成',
+        caption: '{client} 通过 {protocol} 接口访问 {model}。'
       },
       usage: {
         label: '用量', title: '每一次请求，', accent: '都有据可查',
-        intro: '从用量记录里查看调用的模型、分组、首字延迟和实际费用。',
+        intro: '逐条查看模型、分组、首字延迟和实际费用。',
         one: '分别统计输入、输出、缓存写入和缓存读取',
         two: '展开单次请求，查看 Token 构成和费用',
         three: '按密钥、模型或时间段筛选记录',
         sample: '示例数据', recent: '最近 5 条请求', latency: '首字延迟',
+        live: '实时', paused: '已暂停', pause: '暂停刷新', resume: '继续刷新',
         input: '输入', output: '输出', read: '缓存读', write: '缓存写', details: '查询密钥用量'
       },
       capabilities: {
@@ -64,13 +65,15 @@ export default {
         label: '上手', title: '三步即可开始',
         account: '注册账号', accountText: '创建账号，登录后进入控制台。',
         login: '登录账号', loginText: '使用已有账号打开控制台。',
-        key: '创建密钥', keyText: '选择可用分组，为项目创建一把独立的 API Key。',
-        fund: '充值并创建密钥', fundText: '为账户充值，选择分组并设置密钥额度。',
-        connect: '连接你的 Agent', connectText: '填入 Base URL 和密钥，在熟悉的工具中发起第一次请求。'
+        key: '创建密钥', keyText: '选择分组，创建项目专用的 API Key。',
+        fund: '充值并创建密钥', fundText: '充值后，选择分组并设置密钥额度。',
+        connect: '连接你的 Agent', connectText: '填入 Base URL 和密钥，发送首次请求。'
       },
       finish: {
-        label: '开始使用', title: '一个网关，连接所有编程 Agent',
-        intro: '在 {site} 创建第一把密钥，接入你常用的编程工具。'
+        label: '开始使用', title: '让所有编程 Agent', accent: '连接同一个网关',
+        intro: '在 {site} 创建第一把 API 密钥。',
+        greet: '和小助手打招呼', welcome: '你好，欢迎来到 {site}！',
+        found: '嘿，被你发现啦！', tip: '从创建密钥开始吧！'
       }
     },
     endpointCard: {

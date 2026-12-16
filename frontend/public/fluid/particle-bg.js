@@ -10,6 +10,7 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const authArt = canvas.hasAttribute('data-auth-art');
+  const orbit = canvas.hasAttribute('data-orbit');
 
   const config = {
     /* —— 图案：把文字/SVG path 栅格化成点阵，粒子数 = 采样点数 —— */
@@ -128,6 +129,8 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
     dpr = nextDpr;
     width = nextWidth;
     height = nextHeight;
+    // 首页图案放大时同步放大光点，保持亮度而不增加粒子数量。
+    if (orbit) config.glowScale = 3 * Math.max(1, Math.min(width, height) / 230);
     if (authArt) {
       // 登录页从桌面插画缩到手机徽标时，缩小光点并加密采样，保留细笔画。
       const side = Math.min(width, height);
@@ -247,8 +250,7 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
   // 独立画布居中绘制，铺满视口的背景保留原位置与比例。
   function samplePattern(idx) {
     const pat = patternList[idx] || patternList[0];
-    const orbit = canvas.hasAttribute('data-orbit');
-    const fontPx = Math.min(width, height) * (orbit ? 0.4 : config.patternScale);
+    const fontPx = Math.min(width, height) * (orbit ? 0.7 : config.patternScale);
     const pts = pat.type === 'path'
       ? rasterizePath(pat.path, pat.viewBox, config.sampleStep, fontPx)
       : rasterizeText(pat.text, fontPx, config.sampleStep);
@@ -427,8 +429,7 @@ window.Sub2APIHomeEffects.particles = function (canvas, lightweight) {
       const R = config.mouseRadius;
       const proximity = mouseOn > 0 ? Math.max(0, 1 - dist / (R * 1.6)) * mouseOn : 0;
 
-      // 登录页使用高亮单点，深色背景的旧点阵仍用低透明度叠加。
-      const alpha = authArt
+      const alpha = authArt || orbit
         ? Math.min(1, 0.48 + this.brightness * 0.49 + proximity * 0.22)
         : Math.min(1, 0.22 + this.brightness * 0.30 + proximity * 0.50);
       const size = (this.radius * config.glowScale) * (1 + proximity * 0.55);

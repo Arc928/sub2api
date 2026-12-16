@@ -136,7 +136,7 @@
             v-if="countdown > 0"
             type="button"
             disabled
-            class="cursor-not-allowed text-sm text-gray-400 dark:text-[#9fb0c8]"
+            class="btn btn-secondary text-sm"
           >
             {{ t('auth.resendCountdown', { countdown }) }}
           </button>
@@ -147,7 +147,7 @@
             :disabled="
               isSendingCode || (turnstileEnabled && showResendTurnstile && !resendTurnstileToken)
             "
-            class="text-sm font-medium text-primary-600 transition-colors hover:text-primary-500 disabled:cursor-not-allowed disabled:opacity-50 dark:text-white dark:hover:text-[#bfdbfe]"
+            class="btn btn-secondary text-sm"
           >
             <span v-if="isSendingCode">{{ t('auth.sendingCode') }}</span>
             <span v-else-if="captchaEnabled && !showResendTurnstile">

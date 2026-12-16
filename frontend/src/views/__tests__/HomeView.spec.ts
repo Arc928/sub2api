@@ -81,7 +81,8 @@ describe('HomeView', () => {
     appStore.fetchPublicSettings.mockClear()
     localStorage.clear()
     document.documentElement.classList.remove('dark')
-    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList)
+    const matchMedia = window.matchMedia
+    vi.stubGlobal('matchMedia', (query: string) => ({ ...matchMedia(query), matches: false }))
   })
 
   it('renders custom HTML ahead of the built-in home', () => {
@@ -148,12 +149,12 @@ describe('HomeView', () => {
     wrapper.unmount()
   })
 
-  it('shares one fixed background across sections and keeps particles inside the hero', () => {
+  it('shares one fluid background across sections and keeps particles inside the overview', () => {
     const wrapper = mountHome()
-    expect(wrapper.findAll('canvas.fluid-bg')).toHaveLength(1)
     expect(wrapper.find('.landing-backdrop.fixed canvas.fluid-bg').exists()).toBe(true)
     expect(wrapper.find('#overview canvas[data-orbit]').exists()).toBe(true)
-    expect(wrapper.findAll('canvas')).toHaveLength(2)
+    expect(wrapper.findAll('canvas.fluid-bg')).toHaveLength(1)
+    expect(wrapper.findAll('canvas[data-orbit]')).toHaveLength(1)
   })
 
   it('collapses the mobile menu when a section is selected', async () => {
@@ -170,18 +171,27 @@ describe('HomeView', () => {
     vi.stubGlobal('isSecureContext', true)
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     const wrapper = mountHome({ api_base_url: 'https://example.test/proxy/v1/' })
-    const clients = wrapper.findAll('#quickstart button[aria-pressed]')
-    const code = () => wrapper.get('#quickstart code').text()
-    expect(code()).toContain("ANTHROPIC_BASE_URL='https://example.test/proxy'")
-    await clients[1].trigger('click')
-    expect(code()).toContain('base_url = "https://example.test/proxy/v1"')
-    await clients[2].trigger('click')
-    expect(code()).toContain("GOOGLE_GEMINI_BASE_URL='https://example.test/proxy'")
-    await clients[3].trigger('click')
-    expect(code()).toContain('base_url="https://example.test/proxy/v1"')
-    await wrapper.get('#quickstart button:not([aria-pressed])').trigger('click')
     await flushPromises()
-    expect(writeText).toHaveBeenCalledWith(code())
+    const url = 'https://example.test/proxy/v1'
+    const examples = {
+      'Claude Code': ["ANTHROPIC_BASE_URL='https://example.test/proxy'", 'ANTHROPIC_AUTH_TOKEN'],
+      Codex: [`base_url = "${url}"`, 'wire_api = "responses"'],
+      DSH: [`baseURL: "${url}"`, 'api: openai-completions', 'apiKeyEnv: GATEWAY_API_KEY'],
+      Grok: [`base_url = "${url}"`, 'api_backend = "responses"', 'env_key = "XAI_API_KEY"'],
+      OMP: [`baseUrl: "${url}"`, 'api: openai-responses', 'apiKey: GATEWAY_API_KEY'],
+      OpenCode: [`"baseURL": "${url}"`, '{env:GATEWAY_API_KEY}']
+    }
+    for (const [name, fields] of Object.entries(examples)) {
+      await wrapper.get(`#quickstart [role="tab"][aria-label="${name}"]`).trigger('click')
+      const code = wrapper.get('#quickstart code').text()
+      for (const field of fields) expect(code).toContain(field)
+      await wrapper.get('#quickstart .copy').trigger('click')
+      await flushPromises()
+      expect(writeText).toHaveBeenLastCalledWith(code)
+    }
+    const config = JSON.parse(wrapper.get('#quickstart code').text())
+    expect(config.provider.openai.options.baseURL).toBe(url)
+    wrapper.unmount()
   })
 
   it.each([true, false])('respects registration, payment and navigation settings (%s)', enabled => {
@@ -266,7 +276,7 @@ describe('HomeView', () => {
     ['javascript:alert(1)', `${window.location.origin}/v1`],
   ])('uses the configured API base or the current origin for %s', (apiBaseUrl, expected) => {
     const wrapper = mountHome({ api_base_url: apiBaseUrl })
-    expect(wrapper.get('[data-home-endpoint] li span[title]').attributes('title')).toBe(expected)
+    expect(wrapper.get('[data-home-endpoint] .address').attributes('title')).toBe(expected)
   })
 
   it('falls back to the configured base when all custom endpoints are invalid', () => {

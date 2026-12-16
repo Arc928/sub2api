@@ -39,23 +39,26 @@ onBeforeUnmount(() => observer?.disconnect())
 <style scoped>
 .label {
   color: var(--copy);
-  background: #0d1b30;
-  box-shadow: 0 8px 24px #02061355;
+  background: var(--menu-surface);
+  box-shadow: 0 8px 24px #0004;
   border: 1px solid var(--line);
   border-radius: 8px;
   transition: opacity .18s;
 }
 .marker {
-  height: 5px;
-  width: 5px;
-  border-radius: 100%;
-  background: #d0e7ff70;
-  margin-right: 7px;
-  transition: background .2s, box-shadow .2s;
+  width: 12px;
+  border-top: 2px solid rgb(255 255 255 / 32%);
+  border-radius: 1px;
 }
-a:hover .marker { background: white; }
+a:is(:hover, :focus-visible) .marker {
+  width: 20px;
+  border-color: var(--ink);
+}
 a[aria-current] .marker {
-  background: var(--ice);
-  box-shadow: 0 0 0 5px #12213c80, 0 0 0 6px #afdfff77, 0 0 20px 2px #88d8ff99;
+  width: 28px;
+  border-color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .marker { transition: width .2s, border-color .2s; }
 }
 </style>

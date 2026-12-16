@@ -1,5 +1,5 @@
 <template>
-  <HomeBackground class="auth-sky" :site-name="siteName" :hero-canvas="canvas" lightweight />
+  <HomeBackground class="auth-sky fixed" :site-name="siteName" :hero-canvas="canvas" lightweight />
   <div class="constellation">
     <HomeOrbit class="auth-orbit">
       <canvas ref="canvas" data-auth-art :data-patterns="particlePatterns"></canvas>

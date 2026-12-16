@@ -86,7 +86,7 @@ export function useHomeEffects(
           // Auth pages can still show the AI pattern when vendor icons are unavailable.
           await loadScript('/fluid/vendor-svgs.js?v=2').catch(() => undefined)
         }
-        await loadScript(kind === 'fluid' ? '/fluid/fluid-bg.js?v=2' : '/fluid/particle-bg.js?v=6')
+        await loadScript(kind === 'fluid' ? '/fluid/fluid-bg.js?v=2' : '/fluid/particle-bg.js?v=7')
         if (!canAnimate(kind)) {
           started.delete(kind)
           return

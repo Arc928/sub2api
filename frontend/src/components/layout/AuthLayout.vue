@@ -118,18 +118,20 @@ onMounted(() => {
 .auth-tools {
   margin-left: auto;
   flex: none;
-  color: var(--copy);
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  color: white;
   font-size: 13px;
 }
-.back-home { gap: 8px; min-height: 40px; transition: color .18s; }
-.back-home:hover { color: white; }
-.back-home::after {
-  content: '';
-  height: 15px;
-  width: 1px;
-  background: var(--line);
-  margin-inline: 12px;
+.back-home {
+  gap: 8px;
+  min-height: 32px;
+  padding-inline: 12px;
+  border-radius: 999px;
+  transition: background-color .18s;
 }
+.back-home:hover { background: var(--glass-hover); }
 .auth-main {
   flex: 1;
   display: grid;
@@ -144,7 +146,7 @@ onMounted(() => {
 .auth-card {
   min-width: 0;
   padding: clamp(30px, 3vw, 42px);
-  border-radius: 24px;
+  border-radius: clamp(24px, 3vw, 36px);
 }
 .auth-card :deep(.auth-content),
 .auth-card :deep(.auth-form) {
@@ -181,7 +183,7 @@ onMounted(() => {
   position: relative;
   display: flex;
   align-items: center;
-  color: #98b2d4;
+  color: #dae7f8;
 }
 .auth-card :deep(.auth-field > svg) {
   position: absolute;
@@ -189,7 +191,7 @@ onMounted(() => {
   pointer-events: none;
   transition: color .18s;
 }
-.auth-card :deep(.auth-field:focus-within) { color: var(--ice); }
+.auth-card :deep(.auth-field:focus-within) { color: var(--accent); }
 .auth-card :deep(.password-toggle) {
   display: grid;
   place-items: center;
@@ -206,20 +208,20 @@ onMounted(() => {
 .auth-card :deep(.input) {
   min-width: 0;
   height: 50px;
-  border-radius: 12px;
-  border: 1px solid #a8ccff38;
-  background: #010c1d85;
-  color: #f0f7ff;
-  caret-color: var(--ice);
-  box-shadow: inset 0 2px 4px #0209153b, 0 1px 0 #ffffff08;
+  border-radius: 999px;
+  border: 1px solid var(--glass-control-border);
+  background: var(--glass-control);
+  color: white;
+  caret-color: white;
+  box-shadow: none;
   transition: background-color .18s, border-color .18s, box-shadow .18s;
 }
-.auth-card :deep(.input::placeholder) { color: #8399b7; }
-.auth-card :deep(.input:where(:hover:enabled)) { border-color: #a2c6f470; }
+.auth-card :deep(.input::placeholder) { color: #e0e7f3; }
+.auth-card :deep(.input:where(:hover:enabled)) { border-color: #ffffff61; }
 .auth-card :deep(.input:focus) {
-  background: #07172b;
-  border-color: #7ae4ffd1;
-  box-shadow: 0 0 0 3px #59d5ff1c;
+  background-color: var(--glass-hover);
+  border-color: #ffffffbf;
+  box-shadow: 0 0 0 3px #ffffff1a;
 }
 .auth-card :deep(.input.input-valid) { border-color: #53d6b7; }
 .auth-card :deep(.input.input-error) { border-color: #ff919b; }
@@ -258,8 +260,9 @@ onMounted(() => {
 .auth-card :deep(.btn) {
   min-height: 46px;
   height: auto;
-  border-radius: 12px;
+  border-radius: 999px;
   padding: 11px 16px;
+  box-shadow: none;
   line-height: 1.5;
   overflow-wrap: anywhere;
   transition: background-color .18s, border-color .18s, box-shadow .2s, filter .18s;
@@ -268,19 +271,20 @@ onMounted(() => {
   min-height: 50px;
   gap: 10px;
   font-size: 15px;
-  font-weight: 640;
-  color: #03152b;
-  background: var(--public-action);
-  box-shadow: inset 0 1px 0 #ffffffa6, 0 4px 20px #45bcff26;
+  font-weight: 600;
 }
 .auth-card :deep(.auth-form > .btn-primary) { margin-top: 6px; }
-.auth-card :deep(.btn-primary:hover:not(:disabled)) {
-  filter: brightness(1.08);
-  box-shadow: inset 0 1px 0 #ffffffca, 0 6px 26px #45bcff42;
-}
 .auth-card :deep(.btn-primary:active:not(:disabled)) { filter: brightness(.94); }
-.auth-card :deep(.btn-secondary) { color: #e1eeff; background: #abcfff0a; border-color: var(--line); }
-.auth-card :deep(.btn-secondary:hover:not(:disabled)) { background: #accbff17; border-color: #accbff55; }
+.auth-card :deep(.btn-secondary) {
+  color: white;
+  background: var(--glass-control);
+  border: 1px solid var(--glass-control-border);
+}
+.auth-card :deep(.btn-secondary:hover:enabled) { background-color: var(--glass-hover); }
+@media (prefers-reduced-motion: no-preference) {
+  .auth-card :deep(.btn) { transition: background-color .18s, border-color .18s, box-shadow .2s, filter .18s, scale .2s; }
+  .auth-card :deep(.btn:active:enabled) { scale: .97; }
+}
 .auth-card :deep(.btn:disabled) { opacity: .55; box-shadow: none; cursor: not-allowed; }
 .auth-card :deep(.auth-divider) {
   display: flex;
@@ -302,7 +306,7 @@ onMounted(() => {
   color: var(--muted);
 }
 .auth-links :deep(button), .auth-card :deep(a:not(.btn)) {
-  color: var(--ice);
+  color: var(--accent);
   font-weight: 540;
   transition: color .18s;
 }

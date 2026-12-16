@@ -1,7 +1,7 @@
 <template>
   <div
     class="pointer-events-none inset-0 overflow-hidden"
-    :class="heroCanvas === undefined ? 'absolute z-0' : 'landing-backdrop fixed -z-10'"
+    :class="heroCanvas === undefined ? 'absolute z-0' : 'landing-backdrop -z-10'"
     aria-hidden="true"
   >
     <template v-if="heroCanvas === undefined">
@@ -55,7 +55,6 @@ const props = defineProps<{
   siteName: string
   lightweight?: boolean
   particlePatterns?: string
-  // On the landing page the particles scroll with the hero, independent of the fluid.
   heroCanvas?: HTMLCanvasElement | null
 }>()
 
@@ -66,11 +65,18 @@ useHomeEffects(fluidCanvas, particles, props.lightweight)
 </script>
 
 <style scoped>
-/* Keep the live fluid layer visible, including behind the guide. */
-.landing-backdrop {
-  --focus-x: 74%;
-  background: #040916;
+.landing-backdrop { background: #040916; }
+.overview-sky { --focus-x: 74%; }
+.overview-sky .home-footer-backdrop {
+  z-index: 1;
+  height: 86%;
+  bottom: 8%;
+  mask-image:
+    linear-gradient(transparent, black 18% 76%, transparent),
+    radial-gradient(ellipse 64% 63% at 50% 54%, black 38%, transparent);
+  mask-composite: intersect;
 }
+.overview-sky :deep(.grid-node) { display: none; }
 .landing-backdrop .fluid-hero-bg {
   height: 100%;
   background: radial-gradient(ellipse 45% 66% at var(--focus-x) 32%, #0b2750, transparent);
@@ -80,7 +86,7 @@ useHomeEffects(fluidCanvas, particles, props.lightweight)
   mask-image: linear-gradient(#0008, #000 40%, #0001 91%);
   mix-blend-mode: screen;
 }
-.landing-backdrop::before, .landing-backdrop::after {
+.landing-backdrop::before, .auth-sky::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -92,7 +98,7 @@ useHomeEffects(fluidCanvas, particles, props.lightweight)
     radial-gradient(ellipse 44% 48% at var(--focus-x) 38%, transparent, #02071780 85%),
     linear-gradient(180deg, #02091550, transparent 38%, #040918ad 97%);
 }
-.landing-backdrop::after {
+.auth-sky::after {
   z-index: 1;
   background:
     radial-gradient(1px 1px at 13% 41%, #9fdfff, transparent) 0 0 / 123px 157px,
@@ -103,7 +109,7 @@ useHomeEffects(fluidCanvas, particles, props.lightweight)
 }
 
 @media (max-width: 767px) {
-  .landing-backdrop { --focus-x: 50%; }
+  .overview-sky { --focus-x: 50%; }
   .landing-backdrop .hero-fluid { opacity: .4; }
 }
 

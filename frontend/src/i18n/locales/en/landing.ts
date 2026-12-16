@@ -16,22 +16,20 @@ export default {
     goToDashboard: 'Go to Dashboard',
     // User-focused value proposition
     heroSubtitle: 'One Key, All AI Models',
-    heroEyebrow: 'AI API GATEWAY',
     heroTitleLine1: 'One API key',
     heroTitleLine2: 'for every',
     heroTitleLine3: 'coding agent',
-    heroDescription: 'Connect Claude Code, Codex, Gemini CLI and OpenAI-compatible clients to {site}. Route requests through one gateway and pay for what you use.',
+    heroDescription: 'Connect coding tools like Claude Code, Codex and OpenCode to {site}. Route requests through one gateway and pay for what you use.',
     guide: {
       nav: 'Page navigation', status: 'Status', affiliate: 'Partners', models: 'Models', browse: 'Browse models',
-      start: 'View setup', supported: 'Supports', compatible: 'OpenAI-compatible clients',
+      start: 'View setup', supported: 'Compatible harnesses',
       quickstart: {
         label: 'Connect', title: 'Change the URL.', accent: 'Keep your workflow.',
         intro: 'Set the gateway URL and key in your preferred tool. Keep your project code and workflow intact.',
         one: 'Messages, Responses, Gemini and Chat Completions',
         two: 'One gateway, with model access determined by the key’s group',
         three: 'Keep tool calls and streaming responses',
-        client: 'Client', terminal: 'Terminal', hint: 'Replace sk-... with a key from your dashboard before running the example.',
-        codexHint: 'Merge into ~/.codex/config.toml and set GATEWAY_API_KEY in your terminal before starting Codex.'
+        client: 'Client'
       },
       routing: {
         label: 'Routing', title: 'Switch channels.', accent: 'Keep your settings.',
@@ -39,7 +37,9 @@ export default {
         one: 'Use one address across protocols',
         two: 'Switch compatible groups in the dashboard without rotating keys',
         three: 'Limit, expire or disable each key independently',
-        diagram: 'Clients access model channels through one gateway', gateway: 'Gateway'
+        diagram: 'Clients access model channels through one gateway', gateway: 'Gateway',
+        request: 'Sending', routing: 'Routing', response: 'Responding', returning: 'Returning', done: 'Complete',
+        caption: '{client} uses the {protocol} API to reach {model}.'
       },
       usage: {
         label: 'Usage', title: 'Trace the cost', accent: 'of every request.',
@@ -48,6 +48,7 @@ export default {
         two: 'Expand any request to inspect tokens and cost',
         three: 'Filter by key, model or date range',
         sample: 'Sample data', recent: 'Last 5 requests', latency: 'First token',
+        live: 'Live', paused: 'Paused', pause: 'Pause updates', resume: 'Resume updates',
         input: 'Input', output: 'Output', read: 'Cache read', write: 'Cache write', details: 'Check key usage'
       },
       capabilities: {
@@ -64,13 +65,15 @@ export default {
         label: 'Get started', title: 'Get started in three steps',
         account: 'Create an account', accountText: 'Register and sign in to open the dashboard.',
         login: 'Sign in', loginText: 'Open the dashboard with your existing account.',
-        key: 'Create a key', keyText: 'Choose an available group and create a dedicated API key for your project.',
-        fund: 'Top up and create a key', fundText: 'Add funds, select a group and set a spending limit for your key.',
-        connect: 'Connect your agent', connectText: 'Set the base URL and key, then send your first request from your favorite tool.'
+        key: 'Create a key', keyText: 'Choose a group and create an API key for your project.',
+        fund: 'Top up and create a key', fundText: 'Add funds, choose a group and set a limit for your key.',
+        connect: 'Connect your agent', connectText: 'Set the base URL and key, then send your first request.'
       },
       finish: {
-        label: 'Start now', title: 'One gateway for all your coding agents',
-        intro: 'Create your first key on {site} and connect the coding tools you already use.'
+        label: 'Start now', title: 'One gateway for', accent: 'every coding agent',
+        intro: 'Create your first API key on {site}.',
+        greet: 'Say hello to the mascot', welcome: 'Hi, welcome to {site}!',
+        found: 'Hey, you found me!', tip: 'Start with an API key!'
       }
     },
     endpointCard: {
