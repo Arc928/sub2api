@@ -142,6 +142,8 @@ header { position: relative; z-index: 2; }
   display: flex;
   align-items: center;
 }
+.auth-entry .auth-header .brand { font-size: 22px; }
+.auth-entry .auth-header .brand img { width: 30px; height: 30px; border-radius: 9px; }
 .auth-tools {
   margin-left: auto;
   flex: none;
@@ -401,6 +403,8 @@ header { position: relative; z-index: 2; }
   .copyright { padding: 20px 16px; }
 }
 @media (max-width: 767px) {
+  .auth-entry .auth-header .brand { font-size: 18px; }
+  .auth-entry .auth-header .brand img { width: 26px; height: 26px; }
   .auth-card { padding-inline: clamp(18px, 5.6vw, 32px); }
   .auth-card :deep(.auth-content) { gap: 20px; }
   .auth-card :deep(.auth-form) { gap: 16px; }

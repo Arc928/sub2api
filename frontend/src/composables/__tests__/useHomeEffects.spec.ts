@@ -158,18 +158,40 @@ describe('home effect lifecycle', () => {
     expect(disconnect).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    { lightweight: false, compact: false, fps: 30 },
+    { lightweight: true, compact: false, fps: 30 },
+    { lightweight: true, compact: true, fps: 20 },
+  ])('paces fluid independently of resolution (lightweight=$lightweight, compact=$compact)', async ({ lightweight, compact, fps }) => {
+    vi.stubGlobal('matchMedia', (query: string) => query.includes('reduced-motion') ? motion : { matches: compact })
+    await mountEffects(lightweight, false)
+    await finishScript('fluid-bg')
+
+    for (let i = 0; i < 60; i++) schedule.mock.calls[i][0](Math.round(i * 1000 / 60))
+    expect(fluidFrame).toHaveBeenCalledTimes(fps)
+  })
+
+  it('accounts for a dropped frame without replaying missed fluid updates', async () => {
+    await mountEffects(true, false)
+    await finishScript('fluid-bg')
+    schedule.mock.calls[0][0](100)
+    schedule.mock.calls[1][0](116)
+    schedule.mock.calls[2][0](200)
+    expect(fluidFrame.mock.calls).toEqual([[0], [100]])
+  })
+
   it('keeps the fixed fluid running while the hero particles scroll off screen', async () => {
     const { particleCanvas } = await mountEffects()
     await loadAll()
     schedule.mock.calls[0][0](100)
     setInView(false, particleCanvas.value!)
-    schedule.mock.calls[1][0](132)
-    expect(fluidFrame).toHaveBeenLastCalledWith(32)
+    schedule.mock.calls[1][0](134)
+    expect(fluidFrame).toHaveBeenLastCalledWith(34)
     expect(particleFrame).toHaveBeenCalledOnce()
     expect(cancel).not.toHaveBeenCalled()
     setInView(true, particleCanvas.value!)
-    schedule.mock.calls[2][0](164)
-    expect(particleFrame).toHaveBeenLastCalledWith(64)
+    schedule.mock.calls[2][0](168)
+    expect(particleFrame).toHaveBeenLastCalledWith(68)
   })
 
   it('pauses both layers offscreen or in a hidden tab and resumes without a clock jump', async () => {
@@ -177,8 +199,8 @@ describe('home effect lifecycle', () => {
     await mountEffects()
     await loadAll()
     schedule.mock.calls[0][0](100)
-    schedule.mock.calls[1][0](132)
-    expect(fluidFrame).toHaveBeenLastCalledWith(32)
+    schedule.mock.calls[1][0](134)
+    expect(fluidFrame).toHaveBeenLastCalledWith(34)
     setInView(false)
     expect(cancel).toHaveBeenCalledOnce()
     hidden.mockReturnValue(true)
@@ -188,7 +210,9 @@ describe('home effect lifecycle', () => {
     hidden.mockReturnValue(false)
     document.dispatchEvent(new Event('visibilitychange'))
     schedule.mock.calls[3][0](20000)
-    expect(particleFrame).toHaveBeenLastCalledWith(32)
+    expect(particleFrame).toHaveBeenLastCalledWith(34)
+    schedule.mock.calls[4][0](20034)
+    expect(fluidFrame).toHaveBeenLastCalledWith(68)
     expect(fluid).toHaveBeenCalledOnce()
     expect(particles).toHaveBeenCalledOnce()
   })

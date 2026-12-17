@@ -428,7 +428,7 @@ void main(){
 
   /* ---------------- 指针 ---------------- */
 
-  const mouse = { x: 0.5, y: 0.5, smoothX: 0.5, smoothY: 0.5, vx: 0, vy: 0, svx: 0, svy: 0 };
+  const mouse = { x: 0.5, y: 0.5, smoothX: 0.5, smoothY: 0.5, svx: 0, svy: 0 };
   const isCoarse = window.matchMedia('(hover: none), (pointer: coarse)').matches;
   const pointerEnabled = !isCoarse;
 
@@ -446,14 +446,10 @@ void main(){
   }
 
   /* ---------------- 主循环 ---------------- */
-  const FRAME_MS = 1000 / (lightweight ? 20 : 30);
-  let lastTick = 0;
+  let lastTime;
   let ready = false;
 
   function frame(now) {
-    if (now - lastTick < FRAME_MS) return;
-    lastTick = now - ((now - lastTick) % FRAME_MS);
-
     if (!ready) { ready = resize(); if (!ready) return; }
 
     const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
@@ -464,11 +460,15 @@ void main(){
     const w = PARAMS;
     w.colors = document.documentElement.classList.contains('dark') ? darkColors : lightColors;
 
-    // 指针平滑（官网公式：用「目标与平滑值之差」当作速度来源）
-    mouse.smoothX += (mouse.x - mouse.smoothX) * w.mouseSmoothing;
-    mouse.smoothY += (mouse.y - mouse.smoothY) * w.mouseSmoothing;
-    mouse.svx += ((mouse.x - mouse.smoothX) * 0.5 - mouse.svx) * w.mouseVelocity;
-    mouse.svy += ((mouse.y - mouse.smoothY) * 0.5 - mouse.svy) * w.mouseVelocity;
+    // 参数以首页 30 FPS 为基准，按实际帧间隔换算平滑和拖尾衰减。
+    const steps = lastTime === undefined ? 1 : (now - lastTime) * 30 / 1000;
+    lastTime = now;
+    const smoothing = 1 - (1 - w.mouseSmoothing) ** steps;
+    const velocity = 1 - (1 - w.mouseVelocity) ** steps;
+    mouse.smoothX += (mouse.x - mouse.smoothX) * smoothing;
+    mouse.smoothY += (mouse.y - mouse.smoothY) * smoothing;
+    mouse.svx += ((mouse.x - mouse.smoothX) * 0.5 - mouse.svx) * velocity;
+    mouse.svy += ((mouse.y - mouse.smoothY) * 0.5 - mouse.svy) * velocity;
 
     /* ---- Pass 1：flowmap ---- */
     const src = swap ? rtP : rtQ;
@@ -486,7 +486,7 @@ void main(){
     gl.uniform2f(FU.u_velocity, mouse.svx, mouse.svy);
     gl.uniform1f(FU.u_brushRadius, w.mouseRadius);
     gl.uniform1f(FU.u_brushStrength, pointerEnabled ? w.mouseStrength : 0);
-    gl.uniform1f(FU.u_decay, w.decay);
+    gl.uniform1f(FU.u_decay, w.decay ** steps);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     /* ---- Pass 2：主渲染 ---- */

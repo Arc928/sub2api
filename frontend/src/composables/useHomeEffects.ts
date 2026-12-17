@@ -35,6 +35,8 @@ export function useHomeEffects(
     if (!fluid) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     const compact = window.matchMedia('(max-width: 767px), (pointer: coarse)')
+    // Desktop auth pages reduce resolution, not pointer responsiveness.
+    const fluidFps = compact.matches ? 20 : 30
     const observesVisibility = typeof IntersectionObserver !== 'undefined'
     const fluidLayer: LayerState = { canvas: fluid, visible: !observesVisibility }
     const layers: Record<Layer, LayerState | null> = { fluid: fluidLayer, particles: null }
@@ -42,17 +44,26 @@ export function useHomeEffects(
     let contextLost = false
     let raf: number | undefined
     let lastTime: number | undefined
-    let elapsed = 0
+    let fluidTime = 0
+    let lastFluidTick = -1
+    let particleTime = 0
 
-    // Both layers share one clock. Pausing also stops pattern changes and
-    // avoids recompiling the WebGL programs every time the hero scrolls away.
+    // Ignore pauses, but let the fluid catch up on slow frames. Particles
+    // still limit their simulation step to avoid jumping between patterns.
     function frame(now: number) {
-      if (lastTime != null) elapsed += Math.min(now - lastTime, 50)
+      const delta = lastTime == null ? 0 : now - lastTime
       lastTime = now
       raf = requestAnimationFrame(frame)
-      if (fluidLayer.visible) fluidLayer.effect?.frame(elapsed)
+      fluidTime += delta
+      particleTime += Math.min(delta, 50)
+      // Allow for sub-millisecond rounding of animation frame timestamps.
+      const tick = Math.floor((fluidTime + 0.5) * fluidFps / 1000)
+      if (fluidLayer.visible && fluidLayer.effect && tick !== lastFluidTick) {
+        lastFluidTick = tick
+        fluidLayer.effect.frame(fluidTime)
+      }
       const particles = layers.particles
-      if (particles?.visible) particles.effect?.frame(elapsed)
+      if (particles?.visible) particles.effect?.frame(particleTime)
     }
 
     function pause() {
@@ -85,7 +96,7 @@ export function useHomeEffects(
           // Keep the static logo when vendor icons are unavailable.
           await loadScript('/fluid/vendor-svgs.js?v=2').catch(() => undefined)
         }
-        await loadScript(kind === 'fluid' ? '/fluid/fluid-bg.js?v=2' : '/fluid/particle-bg.js?v=8')
+        await loadScript(kind === 'fluid' ? '/fluid/fluid-bg.js?v=3' : '/fluid/particle-bg.js?v=8')
         if (layers[kind] !== layer || !canAnimate(kind, layer)) {
           layer.started = false
           return
