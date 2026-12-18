@@ -697,14 +697,6 @@ export default {
       longContextDisabledNote: 'This group uses the base rate for all context lengths.'
     },
     card: {
-      description: '{provider} model with {limits}.',
-      separator: ' and ',
-      context: 'a {n}-token context window',
-      inputLimit: 'up to {n} input tokens',
-      outputLimit: 'up to {n} output tokens',
-      tokenDescription: 'Billed by input, output and cached tokens read.',
-      imageDescription: 'Billed by image count and selected settings.',
-      videoDescription: 'Billed by video request and selected settings.',
       tags: 'Tags',
       reasoning: 'Reasoning',
       vision: 'Vision',

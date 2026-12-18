@@ -19,8 +19,7 @@
       </button>
     </header>
 
-    <p v-if="description" class="model-description">{{ description }}</p>
-    <p v-if="tags.length" class="mt-1 text-xs leading-5">
+    <p v-if="tags.length" class="mt-3 text-xs leading-5">
       {{ t('modelPlaza.card.tags') }} <span class="ml-1">{{ tags.join(' · ') }}</span>
     </p>
 
@@ -141,7 +140,7 @@ import Icon from '@/components/icons/Icon.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { formatScaled } from '@/utils/pricing'
 import { platformAccentColor, platformLabel } from '@/utils/platformColors'
-import { BILLING_MODE_TOKEN, BILLING_MODE_IMAGE, BILLING_MODE_VIDEO, REASONING_EFFORT_LEVELS } from '@/constants/channel'
+import { BILLING_MODE_TOKEN, BILLING_MODE_IMAGE, REASONING_EFFORT_LEVELS } from '@/constants/channel'
 import type { GroupPlatform } from '@/types'
 import type { PlazaModel } from '@/api/modelPlaza'
 import type { PlazaMonitorStats } from './usePlazaMonitor'
@@ -174,21 +173,6 @@ function tokenCount(value: number) {
   if (value >= 1000 && value % 1000 === 0) return `${value / 1000}K`
   return String(value)
 }
-
-const description = computed(() => {
-  const meta = metadata.value
-  const limits = []
-  if (meta?.context_window) limits.push(t('modelPlaza.card.context', { n: tokenCount(meta.context_window) }))
-  else if (meta?.max_input_tokens) limits.push(t('modelPlaza.card.inputLimit', { n: tokenCount(meta.max_input_tokens) }))
-  if (meta?.max_output_tokens) limits.push(t('modelPlaza.card.outputLimit', { n: tokenCount(meta.max_output_tokens) }))
-  if (limits.length) {
-    return t('modelPlaza.card.description', { provider: provider.value, limits: limits.join(t('modelPlaza.card.separator')) })
-  }
-  if (mode.value === BILLING_MODE_IMAGE) return t('modelPlaza.card.imageDescription')
-  if (mode.value === BILLING_MODE_VIDEO) return t('modelPlaza.card.videoDescription')
-  if (props.model.pricing && mode.value === BILLING_MODE_TOKEN) return t('modelPlaza.card.tokenDescription')
-  return ''
-})
 
 const tags = computed(() => {
   const meta = metadata.value
@@ -275,7 +259,7 @@ const rows = computed(() => {
   font-weight: 600;
 }
 
-.provider-name, .model-description, .model-routing {
+.provider-name, .model-routing {
   font-family: 'Noto Serif SC', 'Songti SC', 'Noto Serif CJK SC', Georgia, serif;
 }
 
@@ -285,11 +269,6 @@ const rows = computed(() => {
 
 .copy-button {
   @apply -mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-gray-800 hover:bg-surface-card dark:text-on-dark dark:hover:bg-dark-700;
-}
-
-.model-description {
-  @apply mt-3;
-  text-wrap: pretty;
 }
 
 .billing-label {

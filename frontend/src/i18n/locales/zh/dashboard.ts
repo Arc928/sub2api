@@ -702,14 +702,6 @@ export default {
       longContextDisabledNote: '该分组未启用长上下文阶梯计费，超阈值请求仍按基础档计费。'
     },
     card: {
-      description: '{provider} 模型，{limits}。',
-      separator: '，',
-      context: '支持 {n} 上下文',
-      inputLimit: '最大输入 {n} Token',
-      outputLimit: '最大输出 {n} Token',
-      tokenDescription: '按实际输入、输出和缓存读取的 Token 数量计费。',
-      imageDescription: '按图片张数和所选规格计费。',
-      videoDescription: '按视频请求和所选规格计费。',
       tags: '标签',
       reasoning: '推理',
       vision: '视觉',
