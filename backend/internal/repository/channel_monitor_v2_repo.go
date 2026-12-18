@@ -355,9 +355,10 @@ func (r *channelMonitorV2Repository) GetModels(ctx context.Context, filter servi
 }
 
 type channelMonitorV2MatrixAccumulator struct {
-	groupName string
-	total     *metricAccumulator
-	buckets   map[string]*metricAccumulator
+	groupName    string
+	total        *metricAccumulator
+	buckets      map[string]*metricAccumulator
+	ttft90mAvgMs *float64
 }
 
 func (r *channelMonitorV2Repository) GetMatrix(ctx context.Context, filter service.ChannelMonitorV2Filter, cfg service.ChannelMonitorV2Config, groupBy service.ChannelMonitorV2GroupBy, admin bool) (*service.ChannelMonitorV2Matrix, error) {
@@ -435,6 +436,12 @@ func (r *channelMonitorV2Repository) GetMatrix(ctx context.Context, filter servi
 		}
 	}
 
+	if filter.ExactModels != nil && len(accs) > 0 {
+		if err := r.loadPlazaTTFT(ctx, effectiveFilter, cfg, accs); err != nil {
+			return nil, fmt.Errorf("load plaza 90m TTFT: %w", err)
+		}
+	}
+
 	result := &service.ChannelMonitorV2Matrix{GroupBy: groupBy, Coverage: *coverage, Items: make([]service.ChannelMonitorV2MatrixRow, 0, len(accs))}
 	minutes := channelMonitorV2CoveredMinutes(filter, *coverage)
 	ignoredByDimBucket, ignoredByDim, err := r.loadIgnoredErrorCountsByMatrixKey(ctx, effectiveFilter, cfg, groupBy)
@@ -444,7 +451,11 @@ func (r *channelMonitorV2Repository) GetMatrix(ctx context.Context, filter servi
 	for key, acc := range accs {
 		metrics := acc.total.metric(minutes, admin)
 		applyIgnoredErrors(&metrics, ignoredByDim[key])
-		row := service.ChannelMonitorV2MatrixRow{Platform: key.Platform, GroupName: acc.groupName, Model: key.Model, Metrics: metrics, Health: service.ChannelMonitorV2HealthForWithThresholds(metrics, cfg.HealthThresholds), Buckets: []service.ChannelMonitorV2TrendPoint{}}
+		row := service.ChannelMonitorV2MatrixRow{
+			Platform: key.Platform, GroupName: acc.groupName, Model: key.Model,
+			Metrics: metrics, Health: service.ChannelMonitorV2HealthForWithThresholds(metrics, cfg.HealthThresholds),
+			Buckets: []service.ChannelMonitorV2TrendPoint{}, TTFT90mAvgMs: acc.ttft90mAvgMs,
+		}
 		if key.GroupID > 0 {
 			groupID := key.GroupID
 			row.GroupID = &groupID
@@ -482,6 +493,36 @@ func (r *channelMonitorV2Repository) GetMatrix(ctx context.Context, filter servi
 		return a.Model < b.Model
 	})
 	return result, nil
+}
+
+// Use minute facts through the aggregation watermark, not the rounded end of
+// the plaza's 24 hourly buckets. Weight each request equally across minutes.
+func (r *channelMonitorV2Repository) loadPlazaTTFT(ctx context.Context, filter service.ChannelMonitorV2Filter, cfg service.ChannelMonitorV2Config, accs map[service.ChannelMonitorV2MatrixKey]*channelMonitorV2MatrixAccumulator) error {
+	if start := filter.End.Add(-90 * time.Minute); start.After(filter.Start) {
+		filter.Start = start
+	}
+	where, args := channelMonitorV2Where(filter, cfg, "m")
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT m.platform, m.group_id, m.model, SUM(m.ttft_sum_ms)::double precision / SUM(m.ttft_count)
+		FROM channel_monitor_v2_metrics_1m m `+where+`
+		AND m.ttft_count > 0
+		GROUP BY m.platform, m.group_id, m.model`, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var key service.ChannelMonitorV2MatrixKey
+		var avg float64
+		if err := rows.Scan(&key.Platform, &key.GroupID, &key.Model, &avg); err != nil {
+			return err
+		}
+		// Only populate exact, authorized catalog rows already in the matrix.
+		if acc := accs[key]; acc != nil {
+			acc.ttft90mAvgMs = &avg
+		}
+	}
+	return rows.Err()
 }
 
 // Facts, latency histograms and ignored errors must use the same model identity.

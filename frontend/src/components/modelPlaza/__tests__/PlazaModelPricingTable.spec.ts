@@ -87,11 +87,11 @@ describe('PlazaModelPricingTable compact cards', () => {
 
   it('respects hidden throughput and distinguishes partial health coverage', () => {
     const monitorStats = () => ({
-      successRate: '97.5%', latency: '2.4s', throughput: null,
+      successRate: '97.5%', latency: '2.40s', throughput: null,
       buckets: ['healthy', 'degraded', 'down']
     })
     const card = mountTable([tokenModel()], 1, null, { groupId: 2, monitorStats }).get('article')
-    expect(card.get('footer').text()).toContain('2.4s')
+    expect(card.get('footer').text()).toContain('2.40s')
     expect(card.get('footer').text()).not.toContain('modelPlaza.card.throughput')
     expect(card.findAll('[data-state="unknown"]')).toHaveLength(21)
     expect(card.findAll('[data-state="down"]')).toHaveLength(1)
@@ -444,7 +444,7 @@ describe('PlazaModelPricingTable compact cards', () => {
     const openai = tokenModel({ name: 'shared-model', platform: 'openai' })
     const monitorStats = vi.fn((_: number, platform: string) => ({
       successRate: platform === 'openai' ? '97.1%' : '98.2%',
-      latency: '210ms',
+      latency: '0.21s',
       throughput: '25 tok/s',
       buckets: Array(24).fill('healthy')
     }))

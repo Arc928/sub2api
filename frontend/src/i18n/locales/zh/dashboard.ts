@@ -726,7 +726,7 @@ export default {
       details: '详情',
       statusHint: '近 24 小时请求成功率。每格代表一小时，灰色表示无数据或样本不足。',
       noMetrics: '暂无该分组下此模型的监控数据。',
-      latencyHint: '近 24 小时首个 Token 延迟的中位数',
+      latencyHint: '该分组下此模型近 90 分钟的平均首 Token 延迟，每 5 分钟刷新一次。',
       throughputHint: '近 24 小时每秒处理的 Token 总量，含输入、输出和缓存'
     },
     table: {

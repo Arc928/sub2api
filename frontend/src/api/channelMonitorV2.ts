@@ -166,6 +166,8 @@ export interface MonitorMatrixRow {
   group_name?: string
   group_rate_multiplier?: number
   model?: string
+  /** Plaza only. Omitted when the last 90 minutes have no TTFT samples. */
+  ttft_90m_avg_ms?: number
   metrics: MonitorMetric
   health: MonitorHealth
   buckets: MonitorMatrixBucket[]

@@ -261,6 +261,8 @@ type ChannelMonitorV2MatrixRow struct {
 	Metrics             ChannelMonitorV2Metric       `json:"metrics"`
 	Health              ChannelMonitorV2Health       `json:"health"`
 	Buckets             []ChannelMonitorV2TrendPoint `json:"buckets"`
+	// Plaza cards show a recent mean without changing the 24h metrics or hourly health.
+	TTFT90mAvgMs *float64 `json:"ttft_90m_avg_ms,omitempty"`
 }
 
 type ChannelMonitorV2Matrix struct {

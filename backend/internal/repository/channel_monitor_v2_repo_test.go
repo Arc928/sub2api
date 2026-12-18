@@ -94,8 +94,9 @@ func TestChannelMonitorV2PlazaSeparatesUnlistedModels(t *testing.T) {
 		Platforms:              []service.ChannelMonitorV2PlatformConfig{{Platform: "openai", Enabled: true, Models: []string{"gpt-5"}}},
 		IgnoredErrorCategories: []string{"client_cancelled"},
 	}
+	through := end.Add(-23 * time.Minute)
 	mock.ExpectQuery("FROM channel_monitor_v2_watermarks").WillReturnRows(
-		sqlmock.NewRows([]string{"usage", "errors", "through", "computed", "backfill"}).AddRow(start, start, end, end, start))
+		sqlmock.NewRows([]string{"usage", "errors", "through", "computed", "backfill"}).AddRow(start, start, through, through, start))
 	mock.ExpectQuery("FROM channel_monitor_v2_metrics_rollup").WillReturnRows(
 		sqlmock.NewRows([]string{"bucket", "platform", "group", "name", "model", "success", "errors", "affected", "attempts", "input", "output", "write", "read", "ttft_sum", "ttft_count", "duration_sum", "duration_count"}).
 			AddRow(start, "openai", 7, "OpenAI", "gpt-6.3-astra", 98, 2, 0, 0, 0, 0, 0, 0, 49000, 98, 0, 0).
@@ -105,6 +106,13 @@ func TestChannelMonitorV2PlazaSeparatesUnlistedModels(t *testing.T) {
 		sqlmock.NewRows([]string{"bucket", "platform", "group", "model", "user", "metric", "bound", "count"}).
 			AddRow(start, "openai", 7, "gpt-6.3-astra", 0, "ttft", 500, 98).
 			AddRow(start, "openai", 7, "gpt-6.2-sol", 0, "ttft", 1000, 60))
+	mock.ExpectQuery("FROM channel_monitor_v2_metrics_1m").
+		WithArgs(through.Add(-90*time.Minute), through, pq.Array([]string{"openai"}), pq.Array([]int64{7})).
+		WillReturnRows(sqlmock.NewRows([]string{"platform", "group", "model", "avg_ms"}).
+			AddRow("openai", 7, "gpt-6.2-sol", 2731.5).
+			AddRow("openai", 7, "private", 100).
+			AddRow("openai", 8, "gpt-6.2-sol", 200).
+			AddRow("gemini", 7, "gpt-6.2-sol", 300))
 	mock.ExpectQuery("FROM channel_monitor_v2_error_metrics_rollup").WillReturnRows(
 		sqlmock.NewRows([]string{"bucket", "platform", "group", "model", "ignored"}).
 			AddRow(start, "openai", 7, "gpt-6.3-astra", 2))
@@ -116,10 +124,13 @@ func TestChannelMonitorV2PlazaSeparatesUnlistedModels(t *testing.T) {
 	sol, astra := matrix.Items[0], matrix.Items[1]
 	require.Equal(t, "gpt-6.2-sol", sol.Model)
 	require.Equal(t, 0.60, sol.Metrics.SuccessRate)
+	require.Equal(t, 2731.5, *sol.TTFT90mAvgMs)
+	require.Equal(t, 1000.0, *sol.Metrics.TTFT.AvgMs)
 	require.Equal(t, int64(1000), *sol.Metrics.TTFT.P50Ms)
 	require.Equal(t, "critical", sol.Buckets[0].Health.Overall)
 	require.Equal(t, "gpt-6.3-astra", astra.Model)
 	require.Equal(t, 0.98, astra.Metrics.SuccessRate)
+	require.Nil(t, astra.TTFT90mAvgMs)
 	require.Zero(t, astra.Metrics.ErrorRate)
 	require.Equal(t, int64(500), *astra.Metrics.TTFT.P50Ms)
 	require.Equal(t, "healthy", astra.Buckets[0].Health.Overall)

@@ -1,9 +1,9 @@
 import { computed, shallowRef, watch, type Ref } from 'vue'
+import { useDocumentVisibility } from '@vueuse/core'
 import { getPlazaMatrix, type HealthState, type MonitorMatrixResponse } from '@/api/channelMonitorV2'
 import type { ModelPlazaGroup } from '@/api/modelPlaza'
 import {
   formatMetricSuccessRate,
-  formatMonitorMs,
   formatMonitorTokensPerSecond,
   monitorBucketStarts
 } from '@/features/channel-monitor-v2/monitorFormat'
@@ -43,10 +43,10 @@ function indexStats(matrix: MonitorMatrixResponse, hidden: boolean) {
     if (!row.group_id || !row.model || row.model === '__other__' || !row.buckets.length) continue
     const byHour = indexGroupBuckets(row.buckets)
     const metrics = row.metrics
-    const ttft = metrics.ttft?.p50_ms
+    const ttft = row.ttft_90m_avg_ms
     stats.set(key(row.group_id, row.platform, row.model), {
       successRate: Number.isFinite(metrics.success_rate ?? metrics.error_rate) ? formatMetricSuccessRate(metrics) : '—',
-      latency: Number.isFinite(ttft) ? formatMonitorMs(ttft) : '—',
+      latency: ttft == null ? '—' : `${(Math.round(ttft / 10) / 100).toFixed(2)}s`,
       throughput: hidden ? null : Number.isFinite(metrics.tpm) ? `${formatMonitorTokensPerSecond(metrics.tpm)} tok/s` : '—',
       buckets: Array.from({ length: 24 }, (_, i) => states[byHour.get(starts[i])?.health.overall ?? 'unknown'])
     })
@@ -59,20 +59,33 @@ export function usePlazaMonitor(groups: Ref<ModelPlazaGroup[]>, isAuthenticated:
   const stats = shallowRef<Map<string, PlazaMonitorStats>>()
   const hidden = computed(() => isChannelMonitorThroughputHidden())
 
-  watch(() => {
+  const visibility = useDocumentVisibility()
+  const scope = computed(() => {
     if (!isAuthenticated.value || !groups.value.length || !isChannelMonitorV2Mode()) return
     return { hideThroughput: hidden.value }
-  }, async (scope, _, onCleanup) => {
-    stats.value = undefined
-    if (!scope) return
+  })
+
+  watch([scope, visibility], ([current, visible], [previous], onCleanup) => {
+    if (current !== previous) stats.value = undefined
+    if (!current || visible !== 'visible') return
+
     const controller = new AbortController()
-    onCleanup(() => controller.abort())
-    try {
-      const matrix = await getPlazaMatrix(controller.signal)
-      if (!controller.signal.aborted) stats.value = indexStats(matrix, scope.hideThroughput)
-    } catch {
-      // Monitoring is optional. Keep catalog prices usable when it is unavailable.
+    let timer: number | undefined
+    onCleanup(() => {
+      window.clearTimeout(timer)
+      controller.abort()
+    })
+
+    const refresh = async () => {
+      try {
+        const matrix = await getPlazaMatrix(controller.signal)
+        if (!controller.signal.aborted) stats.value = indexStats(matrix, current.hideThroughput)
+      } catch {
+        // A failed refresh should not blank the last successful card data.
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(refresh, 5 * 60_000)
     }
+    void refresh()
   }, { immediate: true })
 
   return (groupId: number, platform: string, name: string): PlazaMonitorStats | undefined =>

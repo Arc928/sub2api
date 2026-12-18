@@ -39,8 +39,8 @@ const matrix: MonitorMatrixResponse = {
     computed_at: '2026-12-01T23:55:00Z', bucket_seconds: 3600, aggregation_lag_seconds: 0, coverage_complete: true
   },
   items: [
-    row,
-    { ...row, platform: 'gemini', metrics: { ...metrics, success_rate: 0, tpm: 0, ttft: { ...latency, p50_ms: null } } },
+    { ...row, ttft_90m_avg_ms: 2731.5 },
+    { ...row, platform: 'gemini', metrics: { ...metrics, success_rate: 0, tpm: 0 } },
     { ...row, group_id: 8, buckets: [] },
     { ...row, model: '__other__' }
   ]
@@ -62,13 +62,17 @@ describe('usePlazaMonitor', () => {
     settings.channel_monitor_hide_throughput = false
     vi.mocked(getPlazaMatrix).mockReset().mockResolvedValue(matrix)
   })
-  afterEach(() => scope.stop())
+  afterEach(() => {
+    scope.stop()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
 
   it('batches the catalog, matches exact group/platform/model and aligns sparse hours', async () => {
     const { lookup } = setup()
     await flushPromises()
     const stats = lookup(7, 'openai', 'alpha')
-    expect(stats).toMatchObject({ successRate: '95.0%', latency: '270ms', throughput: '25 tok/s' })
+    expect(stats).toMatchObject({ successRate: '95.0%', latency: '2.73s', throughput: '25 tok/s' })
     expect(stats?.buckets).toEqual(['healthy', 'unknown', 'degraded', ...Array(20).fill('unknown'), 'down'])
     expect(lookup(7, 'gemini', 'alpha')).toMatchObject({ successRate: '0.00%', latency: '—', throughput: '0 tok/s' })
     expect(lookup(8, 'openai', 'alpha')).toBeUndefined()
@@ -104,10 +108,50 @@ describe('usePlazaMonitor', () => {
     const { lookup } = setup()
     expect(lookup(7, 'openai', 'alpha')?.throughput).toBeNull()
     await flushPromises()
-    expect(lookup(7, 'openai', 'alpha')).toMatchObject({ latency: '270ms', throughput: null })
+    expect(lookup(7, 'openai', 'alpha')).toMatchObject({ latency: '2.73s', throughput: null })
     expect(lookup(8, 'openai', 'alpha')).toEqual({
       successRate: '—', latency: '—', throughput: null, buckets: Array(24).fill('unknown')
     })
+  })
+
+  it('refreshes after five minutes, keeps data on failure and stops on logout', async () => {
+    vi.useFakeTimers()
+    const { signedIn, lookup } = setup()
+    await flushPromises()
+    vi.mocked(getPlazaMatrix).mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ ...matrix, items: [{ ...row, ttft_90m_avg_ms: 295 }] })
+    await vi.advanceTimersByTimeAsync(299_999)
+    expect(getPlazaMatrix).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(getPlazaMatrix).toHaveBeenCalledTimes(2)
+    expect(lookup(7, 'openai', 'alpha')?.latency).toBe('2.73s')
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(lookup(7, 'openai', 'alpha')?.latency).toBe('0.30s')
+    signedIn.value = false
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(getPlazaMatrix).toHaveBeenCalledTimes(3)
+    expect(lookup(7, 'openai', 'alpha')).toBeUndefined()
+  })
+
+  it('pauses while hidden and refreshes on return without reviving a disposed scope', async () => {
+    vi.useFakeTimers()
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const { lookup } = setup()
+    await flushPromises()
+    visibility.mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(getPlazaMatrix).toHaveBeenCalledTimes(1)
+    vi.mocked(getPlazaMatrix).mockResolvedValueOnce({ ...matrix, items: [row] })
+    visibility.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(lookup(7, 'openai', 'alpha')?.latency).toBe('—')
+    expect(lookup(7, 'openai', 'alpha')?.buckets).toHaveLength(24)
+    scope.stop()
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(getPlazaMatrix).toHaveBeenCalledTimes(2)
   })
 
   it('ignores late responses and tolerates an unavailable matrix', async () => {
