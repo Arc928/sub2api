@@ -10,10 +10,11 @@ import "strings"
 //     则对白名单中不含 `*` 的精确模型条目中尚未命中的部分，按分组平台补齐并走全局定价回落；
 //   - 若所有关联活跃渠道均开启 RestrictModels（或无活跃渠道），不补齐渠道外模型，
 //     避免展示被渠道拒绝调用的模型。
-func (s *ModelPlazaService) applyGroupModelAllowlists(
+func applyGroupModelAllowlists(
 	byGroup map[int64]*PlazaGroup,
 	groupEnt map[int64]*Group,
 	channels []Channel,
+	pricingService *PricingService,
 ) {
 	unrestrictedGroups := make(map[int64]bool, len(byGroup))
 	for i := range channels {
@@ -64,7 +65,7 @@ func (s *ModelPlazaService) applyGroupModelAllowlists(
 				})
 			}
 			if len(extra) > 0 {
-				fillGlobalPricingFallback(s.pricingService, extra)
+				fillGlobalPricingFallback(pricingService, extra)
 				for _, sm := range extra {
 					filtered = append(filtered, PlazaModel{
 						Name:     sm.Name,

@@ -724,7 +724,7 @@ export default {
       latency: '延迟',
       throughput: '吞吐',
       details: '详情',
-      statusHint: '近 24 小时请求成功率。每格代表一小时，灰色表示暂无数据。',
+      statusHint: '近 24 小时请求成功率。每格代表一小时，灰色表示无数据或样本不足。',
       noMetrics: '暂无该分组下此模型的监控数据。',
       latencyHint: '近 24 小时首个 Token 延迟的中位数',
       throughputHint: '近 24 小时每秒处理的 Token 总量，含输入、输出和缓存'

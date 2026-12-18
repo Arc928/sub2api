@@ -354,11 +354,6 @@ func (r *channelMonitorV2Repository) GetModels(ctx context.Context, filter servi
 	return &service.ChannelMonitorV2List[service.ChannelMonitorV2ModelRow]{Coverage: *coverage, Items: items}, nil
 }
 
-type channelMonitorV2MatrixKey struct {
-	platform, model string
-	groupID         int64
-}
-
 type channelMonitorV2MatrixAccumulator struct {
 	groupName string
 	total     *metricAccumulator
@@ -383,38 +378,38 @@ func (r *channelMonitorV2Repository) GetMatrix(ctx context.Context, filter servi
 		return nil, err
 	}
 
-	seedGroupIDs := configuredChannelMonitorV2GroupIDs(filter, cfg)
-	// Empty config group list means all groups — load active groups so matrix seed
-	// can materialize real platform/group rows (not bare platform placeholders).
-	if len(seedGroupIDs) == 0 && !filter.RestrictGroups &&
-		(groupBy == service.ChannelMonitorV2GroupByPlatformGroup || groupBy == service.ChannelMonitorV2GroupByPlatformGroupModel) {
-		allIDs, loadErr := r.listActiveGroupIDs(ctx)
-		if loadErr != nil {
-			return nil, loadErr
+	// The plaza already has its catalog. Only emit rows with actual traffic,
+	// never the monitor's configured model placeholders.
+	var groupInfo map[int64]channelMonitorV2GroupInfo
+	var accs map[service.ChannelMonitorV2MatrixKey]*channelMonitorV2MatrixAccumulator
+	if filter.ExactModels != nil {
+		accs = make(map[service.ChannelMonitorV2MatrixKey]*channelMonitorV2MatrixAccumulator)
+	} else {
+		seedGroupIDs := configuredChannelMonitorV2GroupIDs(filter, cfg)
+		if len(seedGroupIDs) == 0 && !filter.RestrictGroups &&
+			(groupBy == service.ChannelMonitorV2GroupByPlatformGroup || groupBy == service.ChannelMonitorV2GroupByPlatformGroupModel) {
+			seedGroupIDs, err = r.listActiveGroupIDs(ctx)
+			if err != nil {
+				return nil, err
+			}
 		}
-		seedGroupIDs = allIDs
+		groupInfo, err = r.loadChannelMonitorV2GroupInfo(ctx, seedGroupIDs)
+		if err != nil {
+			return nil, err
+		}
+		accs = seedChannelMonitorV2MatrixAccumulators(filter, cfg, groupBy, groupInfo)
 	}
-	groupInfo, err := r.loadChannelMonitorV2GroupInfo(ctx, seedGroupIDs)
-	if err != nil {
-		return nil, err
-	}
-	accs := seedChannelMonitorV2MatrixAccumulators(filter, cfg, groupBy, groupInfo)
 	for _, fact := range facts {
-		if !channelMonitorV2ModelSelected(filter, cfg, fact.Platform, fact.Model) {
+		key, ok := channelMonitorV2MatrixDimensionKey(filter, cfg, groupBy, fact.Platform, fact.GroupID, fact.Model)
+		if !ok {
 			continue
 		}
-		// platform_group dimensions require a real group; skip group_id=0 traffic rows.
-		if (groupBy == service.ChannelMonitorV2GroupByPlatformGroup || groupBy == service.ChannelMonitorV2GroupByPlatformGroupModel) &&
-			fact.GroupID <= 0 {
-			continue
-		}
-		key := channelMonitorV2MatrixDimensionKey(groupBy, cfg, fact.Platform, fact.GroupID, fact.Model)
 		acc := accs[key]
 		if acc == nil {
 			acc = &channelMonitorV2MatrixAccumulator{total: newMetricAccumulator(), buckets: make(map[string]*metricAccumulator)}
 			accs[key] = acc
 		}
-		if key.groupID > 0 {
+		if key.GroupID > 0 {
 			acc.groupName = fact.GroupName
 		}
 		bucket := acc.buckets[fact.BucketStart]
@@ -426,14 +421,10 @@ func (r *channelMonitorV2Repository) GetMatrix(ctx context.Context, filter servi
 		bucket.addFact(fact)
 	}
 	for _, histogram := range histograms {
-		if !channelMonitorV2ModelSelected(filter, cfg, histogram.Platform, histogram.Model) {
+		key, ok := channelMonitorV2MatrixDimensionKey(filter, cfg, groupBy, histogram.Platform, histogram.GroupID, histogram.Model)
+		if !ok {
 			continue
 		}
-		if (groupBy == service.ChannelMonitorV2GroupByPlatformGroup || groupBy == service.ChannelMonitorV2GroupByPlatformGroupModel) &&
-			histogram.GroupID <= 0 {
-			continue
-		}
-		key := channelMonitorV2MatrixDimensionKey(groupBy, cfg, histogram.Platform, histogram.GroupID, histogram.Model)
 		acc := accs[key]
 		if acc == nil {
 			continue
@@ -451,16 +442,11 @@ func (r *channelMonitorV2Repository) GetMatrix(ctx context.Context, filter servi
 		return nil, fmt.Errorf("load ignored error counts by matrix key: %w", err)
 	}
 	for key, acc := range accs {
-		// platform_group views only emit rows with a real group_id.
-		if (groupBy == service.ChannelMonitorV2GroupByPlatformGroup || groupBy == service.ChannelMonitorV2GroupByPlatformGroupModel) &&
-			key.groupID <= 0 {
-			continue
-		}
 		metrics := acc.total.metric(minutes, admin)
 		applyIgnoredErrors(&metrics, ignoredByDim[key])
-		row := service.ChannelMonitorV2MatrixRow{Platform: key.platform, GroupName: acc.groupName, Model: key.model, Metrics: metrics, Health: service.ChannelMonitorV2HealthForWithThresholds(metrics, cfg.HealthThresholds), Buckets: []service.ChannelMonitorV2TrendPoint{}}
-		if key.groupID > 0 {
-			groupID := key.groupID
+		row := service.ChannelMonitorV2MatrixRow{Platform: key.Platform, GroupName: acc.groupName, Model: key.Model, Metrics: metrics, Health: service.ChannelMonitorV2HealthForWithThresholds(metrics, cfg.HealthThresholds), Buckets: []service.ChannelMonitorV2TrendPoint{}}
+		if key.GroupID > 0 {
+			groupID := key.GroupID
 			row.GroupID = &groupID
 			if info, ok := groupInfo[groupID]; ok {
 				row.GroupRateMultiplier = &info.rateMultiplier
@@ -498,19 +484,31 @@ func (r *channelMonitorV2Repository) GetMatrix(ctx context.Context, filter servi
 	return result, nil
 }
 
-func channelMonitorV2MatrixDimensionKey(groupBy service.ChannelMonitorV2GroupBy, cfg service.ChannelMonitorV2Config, platform string, groupID int64, model string) channelMonitorV2MatrixKey {
-	key := channelMonitorV2MatrixKey{platform: platform}
+// Facts, latency histograms and ignored errors must use the same model identity.
+func channelMonitorV2MatrixDimensionKey(filter service.ChannelMonitorV2Filter, cfg service.ChannelMonitorV2Config, groupBy service.ChannelMonitorV2GroupBy, platform string, groupID int64, model string) (service.ChannelMonitorV2MatrixKey, bool) {
+	key := service.ChannelMonitorV2MatrixKey{Platform: platform}
 	if groupBy == service.ChannelMonitorV2GroupByPlatformGroup || groupBy == service.ChannelMonitorV2GroupByPlatformGroupModel {
-		key.groupID = groupID
+		if groupID <= 0 {
+			return key, false
+		}
+		key.GroupID = groupID
+	}
+	if filter.ExactModels != nil {
+		key.Model = model
+		_, ok := filter.ExactModels[key]
+		return key, ok
+	}
+	if !channelMonitorV2ModelSelected(filter, cfg, platform, model) {
+		return key, false
 	}
 	if groupBy == service.ChannelMonitorV2GroupByPlatformModel || groupBy == service.ChannelMonitorV2GroupByPlatformGroupModel {
-		key.model = channelMonitorV2DisplayModel(cfg, platform, model)
+		key.Model = channelMonitorV2DisplayModel(cfg, platform, model)
 	}
-	return key
+	return key, true
 }
 
-func seedChannelMonitorV2MatrixAccumulators(filter service.ChannelMonitorV2Filter, cfg service.ChannelMonitorV2Config, groupBy service.ChannelMonitorV2GroupBy, groupInfo map[int64]channelMonitorV2GroupInfo) map[channelMonitorV2MatrixKey]*channelMonitorV2MatrixAccumulator {
-	accs := map[channelMonitorV2MatrixKey]*channelMonitorV2MatrixAccumulator{}
+func seedChannelMonitorV2MatrixAccumulators(filter service.ChannelMonitorV2Filter, cfg service.ChannelMonitorV2Config, groupBy service.ChannelMonitorV2GroupBy, groupInfo map[int64]channelMonitorV2GroupInfo) map[service.ChannelMonitorV2MatrixKey]*channelMonitorV2MatrixAccumulator {
+	accs := map[service.ChannelMonitorV2MatrixKey]*channelMonitorV2MatrixAccumulator{}
 	platforms := channelMonitorV2EnabledPlatforms(cfg)
 	if len(filter.Platforms) > 0 {
 		platforms = intersectStrings(platforms, filter.Platforms)
@@ -553,13 +551,7 @@ func seedChannelMonitorV2MatrixAccumulators(filter service.ChannelMonitorV2Filte
 				}
 			}
 			for _, model := range models {
-				key := channelMonitorV2MatrixKey{platform: platform}
-				if needsGroup {
-					key.groupID = groupID
-				}
-				if groupBy == service.ChannelMonitorV2GroupByPlatformModel || groupBy == service.ChannelMonitorV2GroupByPlatformGroupModel {
-					key.model = model
-				}
+				key := service.ChannelMonitorV2MatrixKey{Platform: platform, GroupID: groupID, Model: model}
 				if accs[key] == nil {
 					accs[key] = &channelMonitorV2MatrixAccumulator{groupName: info.name, total: newMetricAccumulator(), buckets: make(map[string]*metricAccumulator)}
 				}
@@ -1532,9 +1524,9 @@ func (r *channelMonitorV2Repository) loadIgnoredErrorCountsByMatrixKey(
 	filter service.ChannelMonitorV2Filter,
 	cfg service.ChannelMonitorV2Config,
 	groupBy service.ChannelMonitorV2GroupBy,
-) (byDimBucket map[channelMonitorV2MatrixKey]map[string]int64, byDim map[channelMonitorV2MatrixKey]int64, err error) {
-	byDimBucket = map[channelMonitorV2MatrixKey]map[string]int64{}
-	byDim = map[channelMonitorV2MatrixKey]int64{}
+) (byDimBucket map[service.ChannelMonitorV2MatrixKey]map[string]int64, byDim map[service.ChannelMonitorV2MatrixKey]int64, err error) {
+	byDimBucket = map[service.ChannelMonitorV2MatrixKey]map[string]int64{}
+	byDim = map[service.ChannelMonitorV2MatrixKey]int64{}
 	if len(cfg.IgnoredErrorCategories) == 0 {
 		return byDimBucket, byDim, nil
 	}
@@ -1569,11 +1561,11 @@ func (r *channelMonitorV2Repository) loadIgnoredErrorCountsByMatrixKey(
 		if err := rows.Scan(&bucket, &platform, &groupID, &model, &count); err != nil {
 			return byDimBucket, byDim, err
 		}
-		if !channelMonitorV2ModelSelected(filter, cfg, platform, model) {
+		key, ok := channelMonitorV2MatrixDimensionKey(filter, cfg, groupBy, platform, groupID, model)
+		if !ok {
 			continue
 		}
 		bucketKey := bucket.UTC().Format(time.RFC3339Nano)
-		key := channelMonitorV2MatrixDimensionKey(groupBy, cfg, platform, groupID, model)
 		byDim[key] += count
 		if byDimBucket[key] == nil {
 			byDimBucket[key] = map[string]int64{}

@@ -73,6 +73,12 @@ var ChannelMonitorV2ErrorCategories = []string{
 	"other",
 }
 
+type ChannelMonitorV2MatrixKey struct {
+	Platform string
+	GroupID  int64
+	Model    string
+}
+
 type ChannelMonitorV2Filter struct {
 	Range     string
 	Platforms []string
@@ -83,9 +89,12 @@ type ChannelMonitorV2Filter struct {
 	AllowedGroupIDs []int64
 	RestrictGroups  bool
 	Models          []string
-	Start           time.Time
-	End             time.Time
-	Bucket          time.Duration
+	// ExactModels limits a matrix to server-derived catalog entries before
+	// display grouping. Nil uses the monitor's normal named + other policy.
+	ExactModels map[ChannelMonitorV2MatrixKey]struct{}
+	Start       time.Time
+	End         time.Time
+	Bucket      time.Duration
 }
 
 type ChannelMonitorV2Metric struct {

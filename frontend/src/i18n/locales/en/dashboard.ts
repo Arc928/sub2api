@@ -719,7 +719,7 @@ export default {
       latency: 'Latency',
       throughput: 'Throughput',
       details: 'Details',
-      statusHint: 'Request success rate over 24 hours. Each segment represents one hour. Gray indicates no data.',
+      statusHint: 'Request success rate over 24 hours. Each segment represents one hour. Gray indicates no data or too few samples.',
       noMetrics: 'No monitoring data for this model in this group.',
       latencyHint: 'Median time to first token over 24 hours',
       throughputHint: 'Total tokens per second over 24 hours, including input, output and cache'

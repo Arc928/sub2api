@@ -35,6 +35,28 @@ func plazaPricedChannel(id int64, name string, groupIDs []int64, platform string
 	}
 }
 
+func TestPlazaMonitorScopeUsesOnlyBindableCatalogModels(t *testing.T) {
+	ch := plazaPricedChannel(1, "shared", []int64{7, 8}, PlatformOpenAI, "gpt-6.3-astra", "private")
+	groups := []Group{
+		{ID: 7, Platform: PlatformOpenAI, ModelAllowlist: GroupModelAllowlist{Enabled: true, Models: []string{"gpt-6.3-astra", "gpt-6.2-sol"}}},
+		{ID: 8, Platform: PlatformOpenAI},
+	}
+	svc := newPlazaService([]Channel{ch}, groups, nil)
+	filter := ChannelMonitorV2Filter{}
+	require.NoError(t, svc.ScopeMonitor(context.Background(), &filter, groups[:1]))
+	require.True(t, filter.RestrictGroups)
+	require.Equal(t, []int64{7}, filter.AllowedGroupIDs)
+	require.Equal(t, map[ChannelMonitorV2MatrixKey]struct{}{
+		{Platform: PlatformOpenAI, GroupID: 7, Model: "gpt-6.3-astra"}: {},
+		{Platform: PlatformOpenAI, GroupID: 7, Model: "gpt-6.2-sol"}:   {},
+	}, filter.ExactModels)
+
+	require.NoError(t, svc.ScopeMonitor(context.Background(), &filter, nil))
+	require.True(t, filter.RestrictGroups)
+	require.Empty(t, filter.AllowedGroupIDs)
+	require.Empty(t, filter.ExactModels)
+}
+
 func TestListPlazaGroups_GroupCentricAggregation(t *testing.T) {
 	// 两个渠道挂同一分组:模型并入同一 PlazaGroup;无模型的分组不返回。
 	channels := []Channel{

@@ -1,5 +1,5 @@
 import { computed, shallowRef, watch, type Ref } from 'vue'
-import { getMatrix, type HealthState, type MonitorMatrixResponse } from '@/api/channelMonitorV2'
+import { getPlazaMatrix, type HealthState, type MonitorMatrixResponse } from '@/api/channelMonitorV2'
 import type { ModelPlazaGroup } from '@/api/modelPlaza'
 import {
   formatMetricSuccessRate,
@@ -44,11 +44,10 @@ function indexStats(matrix: MonitorMatrixResponse, hidden: boolean) {
     const byHour = indexGroupBuckets(row.buckets)
     const metrics = row.metrics
     const ttft = metrics.ttft?.p50_ms
-    const throughput = Number.isFinite(metrics.tpm) ? `${formatMonitorTokensPerSecond(metrics.tpm)} tok/s` : '—'
     stats.set(key(row.group_id, row.platform, row.model), {
       successRate: Number.isFinite(metrics.success_rate ?? metrics.error_rate) ? formatMetricSuccessRate(metrics) : '—',
       latency: Number.isFinite(ttft) ? formatMonitorMs(ttft) : '—',
-      throughput: hidden ? null : throughput,
+      throughput: hidden ? null : Number.isFinite(metrics.tpm) ? `${formatMonitorTokensPerSecond(metrics.tpm)} tok/s` : '—',
       buckets: Array.from({ length: 24 }, (_, i) => states[byHour.get(starts[i])?.health.overall ?? 'unknown'])
     })
   }
@@ -62,17 +61,14 @@ export function usePlazaMonitor(groups: Ref<ModelPlazaGroup[]>, isAuthenticated:
 
   watch(() => {
     if (!isAuthenticated.value || !groups.value.length || !isChannelMonitorV2Mode()) return
-    return { groupIds: groups.value.map(group => group.id), hideThroughput: hidden.value }
+    return { hideThroughput: hidden.value }
   }, async (scope, _, onCleanup) => {
     stats.value = undefined
     if (!scope) return
     const controller = new AbortController()
     onCleanup(() => controller.abort())
     try {
-      const matrix = await getMatrix(
-        { range: '24h', groupIds: scope.groupIds, platforms: [], models: [] },
-        'platform_group_model', false, controller.signal
-      )
+      const matrix = await getPlazaMatrix(controller.signal)
       if (!controller.signal.aborted) stats.value = indexStats(matrix, scope.hideThroughput)
     } catch {
       // Monitoring is optional. Keep catalog prices usable when it is unavailable.

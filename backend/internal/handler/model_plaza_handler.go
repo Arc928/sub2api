@@ -21,6 +21,7 @@ type ModelPlazaHandler struct {
 	plazaService   *service.ModelPlazaService
 	apiKeyService  *service.APIKeyService
 	settingService *service.SettingService
+	monitorService *service.ChannelMonitorV2Service
 }
 
 // NewModelPlazaHandler 创建模型广场 handler。
@@ -28,12 +29,48 @@ func NewModelPlazaHandler(
 	plazaService *service.ModelPlazaService,
 	apiKeyService *service.APIKeyService,
 	settingService *service.SettingService,
+	monitorService *service.ChannelMonitorV2Service,
 ) *ModelPlazaHandler {
 	return &ModelPlazaHandler{
 		plazaService:   plazaService,
 		apiKeyService:  apiKeyService,
 		settingService: settingService,
+		monitorService: monitorService,
 	}
+}
+
+// Monitor returns exact card metrics through the authenticated V2 monitor route.
+func (h *ModelPlazaHandler) Monitor(c *gin.Context) {
+	ctx := c.Request.Context()
+	if h.settingService == nil || !h.settingService.GetModelPlazaRuntime(ctx).Enabled {
+		response.NotFound(c, "Model plaza is not enabled")
+		return
+	}
+	subject, ok := middleware.GetAuthSubjectFromContext(c)
+	if !ok || subject.UserID <= 0 {
+		response.Unauthorized(c, "user not found in context")
+		return
+	}
+	groups, err := h.apiKeyService.GetAvailableGroups(ctx, subject.UserID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	filter, err := h.monitorService.ParseFilter("24h", nil, nil, nil)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	if err := h.plazaService.ScopeMonitor(ctx, &filter, groups); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	matrix, err := h.monitorService.Matrix(ctx, filter, service.ChannelMonitorV2GroupByPlatformGroupModel, false)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, matrix)
 }
 
 // modelPlazaOfficialPricing 官方参考价（USD per token，与计费目录同源）。

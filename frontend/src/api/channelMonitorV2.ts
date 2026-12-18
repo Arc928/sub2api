@@ -252,6 +252,10 @@ export async function getMatrix(filter: MonitorFilter, groupBy: MonitorMatrixGro
   const { data } = await apiClient.get<MonitorMatrixResponse>(`${base(admin)}/matrix`, requestConfig(filter, signal, { group_by: groupBy }))
   return data
 }
+export async function getPlazaMatrix(signal: AbortSignal) {
+  const { data } = await apiClient.get<MonitorMatrixResponse>('/channel-monitor-v2/model-plaza', { signal })
+  return data
+}
 export async function getModels(filter: MonitorFilter, admin = false, signal?: AbortSignal) {
   const { data } = await apiClient.get<{ coverage: MonitorCoverage; items: MonitorModelRow[] }>(`${base(admin)}/models`, requestConfig(filter, signal))
   return data

@@ -1,11 +1,11 @@
 import { flushPromises } from '@vue/test-utils'
 import { effectScope, nextTick, reactive, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getMatrix, type HealthState, type MonitorMatrixResponse } from '@/api/channelMonitorV2'
+import { getPlazaMatrix, type HealthState, type MonitorMatrixResponse } from '@/api/channelMonitorV2'
 import type { ModelPlazaGroup } from '@/api/modelPlaza'
 import { usePlazaMonitor } from '../usePlazaMonitor'
 
-vi.mock('@/api/channelMonitorV2', () => ({ getMatrix: vi.fn() }))
+vi.mock('@/api/channelMonitorV2', () => ({ getPlazaMatrix: vi.fn() }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ cachedPublicSettings: settings }) }))
 
 const settings = reactive({
@@ -60,17 +60,13 @@ describe('usePlazaMonitor', () => {
     settings.channel_monitor_enabled = true
     settings.channel_monitor_mode = 'v2'
     settings.channel_monitor_hide_throughput = false
-    vi.mocked(getMatrix).mockReset().mockResolvedValue(matrix)
+    vi.mocked(getPlazaMatrix).mockReset().mockResolvedValue(matrix)
   })
   afterEach(() => scope.stop())
 
   it('batches the catalog, matches exact group/platform/model and aligns sparse hours', async () => {
     const { lookup } = setup()
     await flushPromises()
-    expect(getMatrix).toHaveBeenCalledWith(
-      { range: '24h', groupIds: [7, 8], platforms: [], models: [] },
-      'platform_group_model', false, expect.any(AbortSignal)
-    )
     const stats = lookup(7, 'openai', 'alpha')
     expect(stats).toMatchObject({ successRate: '95.0%', latency: '270ms', throughput: '25 tok/s' })
     expect(stats?.buckets).toEqual(['healthy', 'unknown', 'degraded', ...Array(20).fill('unknown'), 'down'])
@@ -78,12 +74,12 @@ describe('usePlazaMonitor', () => {
     expect(lookup(8, 'openai', 'alpha')).toBeUndefined()
     expect(lookup(7, 'openai', 'ALPHA')).toBeUndefined()
     expect(lookup(7, 'openai', '__other__')).toBeUndefined()
-    expect(getMatrix).toHaveBeenCalledTimes(1)
+    expect(getPlazaMatrix).toHaveBeenCalledTimes(1)
   })
 
   it('does not request anonymous, disabled, v1 or empty catalogs and clears data on logout', async () => {
     const { groups, signedIn, lookup } = setup(false)
-    expect(getMatrix).not.toHaveBeenCalled()
+    expect(getPlazaMatrix).not.toHaveBeenCalled()
     settings.channel_monitor_mode = 'v1'
     signedIn.value = true
     await nextTick()
@@ -94,7 +90,7 @@ describe('usePlazaMonitor', () => {
     groups.value = []
     settings.channel_monitor_enabled = true
     await nextTick()
-    expect(getMatrix).not.toHaveBeenCalled()
+    expect(getPlazaMatrix).not.toHaveBeenCalled()
     groups.value = catalog
     await flushPromises()
     expect(lookup(7, 'openai', 'alpha')).toBeDefined()
@@ -116,10 +112,10 @@ describe('usePlazaMonitor', () => {
 
   it('ignores late responses and tolerates an unavailable matrix', async () => {
     let resolve!: (value: MonitorMatrixResponse) => void
-    vi.mocked(getMatrix).mockReturnValueOnce(new Promise(done => { resolve = done }))
+    vi.mocked(getPlazaMatrix).mockReturnValueOnce(new Promise(done => { resolve = done }))
       .mockRejectedValueOnce({ status: 404 })
     const { groups, lookup } = setup()
-    const firstSignal = vi.mocked(getMatrix).mock.calls[0][3]
+    const firstSignal = vi.mocked(getPlazaMatrix).mock.calls[0][0]
     groups.value = [groups.value[0]]
     await flushPromises()
     expect(firstSignal?.aborted).toBe(true)
@@ -127,6 +123,6 @@ describe('usePlazaMonitor', () => {
     await flushPromises()
     expect(lookup(7, 'openai', 'alpha')).toBeUndefined()
     scope.stop()
-    expect(vi.mocked(getMatrix).mock.calls[1][3]?.aborted).toBe(true)
+    expect(vi.mocked(getPlazaMatrix).mock.calls[1][0].aborted).toBe(true)
   })
 })

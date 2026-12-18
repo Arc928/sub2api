@@ -64,12 +64,65 @@ func TestChannelMonitorV2DisplayModelIsPlatformScoped(t *testing.T) {
 
 func TestChannelMonitorV2MatrixDimensionKey(t *testing.T) {
 	cfg := service.ChannelMonitorV2Config{Platforms: []service.ChannelMonitorV2PlatformConfig{{Platform: "openai", Enabled: true, Models: []string{"gpt-5"}}}}
-	key := channelMonitorV2MatrixDimensionKey(service.ChannelMonitorV2GroupByPlatformGroupModel, cfg, "openai", 7, "gpt-5")
-	require.Equal(t, channelMonitorV2MatrixKey{platform: "openai", groupID: 7, model: "gpt-5"}, key)
-	key = channelMonitorV2MatrixDimensionKey(service.ChannelMonitorV2GroupByPlatformModel, cfg, "openai", 7, "unlisted")
-	require.Equal(t, channelMonitorV2MatrixKey{platform: "openai", model: service.ChannelMonitorV2OtherModel}, key)
-	key = channelMonitorV2MatrixDimensionKey(service.ChannelMonitorV2GroupByPlatform, cfg, "openai", 7, "gpt-5")
-	require.Equal(t, channelMonitorV2MatrixKey{platform: "openai"}, key)
+	filter := service.ChannelMonitorV2Filter{}
+	key, ok := channelMonitorV2MatrixDimensionKey(filter, cfg, service.ChannelMonitorV2GroupByPlatformGroupModel, "openai", 7, "gpt-5")
+	require.True(t, ok)
+	require.Equal(t, service.ChannelMonitorV2MatrixKey{Platform: "openai", GroupID: 7, Model: "gpt-5"}, key)
+	key, ok = channelMonitorV2MatrixDimensionKey(filter, cfg, service.ChannelMonitorV2GroupByPlatformModel, "openai", 7, "unlisted")
+	require.True(t, ok)
+	require.Equal(t, service.ChannelMonitorV2MatrixKey{Platform: "openai", Model: service.ChannelMonitorV2OtherModel}, key)
+	key, ok = channelMonitorV2MatrixDimensionKey(filter, cfg, service.ChannelMonitorV2GroupByPlatform, "openai", 7, "gpt-5")
+	require.True(t, ok)
+	require.Equal(t, service.ChannelMonitorV2MatrixKey{Platform: "openai"}, key)
+}
+
+func TestChannelMonitorV2PlazaSeparatesUnlistedModels(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	start := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+	end := start.Add(24 * time.Hour)
+	filter := service.ChannelMonitorV2Filter{
+		Start: start, End: end, Bucket: time.Hour, RestrictGroups: true, AllowedGroupIDs: []int64{7},
+		ExactModels: map[service.ChannelMonitorV2MatrixKey]struct{}{
+			{GroupID: 7, Platform: "openai", Model: "gpt-6.3-astra"}: {},
+			{GroupID: 7, Platform: "openai", Model: "gpt-6.2-sol"}:   {},
+			{GroupID: 7, Platform: "openai", Model: "idle"}:          {},
+		},
+	}
+	cfg := service.ChannelMonitorV2Config{
+		Platforms:              []service.ChannelMonitorV2PlatformConfig{{Platform: "openai", Enabled: true, Models: []string{"gpt-5"}}},
+		IgnoredErrorCategories: []string{"client_cancelled"},
+	}
+	mock.ExpectQuery("FROM channel_monitor_v2_watermarks").WillReturnRows(
+		sqlmock.NewRows([]string{"usage", "errors", "through", "computed", "backfill"}).AddRow(start, start, end, end, start))
+	mock.ExpectQuery("FROM channel_monitor_v2_metrics_rollup").WillReturnRows(
+		sqlmock.NewRows([]string{"bucket", "platform", "group", "name", "model", "success", "errors", "affected", "attempts", "input", "output", "write", "read", "ttft_sum", "ttft_count", "duration_sum", "duration_count"}).
+			AddRow(start, "openai", 7, "OpenAI", "gpt-6.3-astra", 98, 2, 0, 0, 0, 0, 0, 0, 49000, 98, 0, 0).
+			AddRow(start, "openai", 7, "OpenAI", "gpt-6.2-sol", 60, 40, 0, 0, 0, 0, 0, 0, 60000, 60, 0, 0).
+			AddRow(start, "openai", 7, "OpenAI", "private", 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+	mock.ExpectQuery("FROM channel_monitor_v2_latency_histograms_rollup").WillReturnRows(
+		sqlmock.NewRows([]string{"bucket", "platform", "group", "model", "user", "metric", "bound", "count"}).
+			AddRow(start, "openai", 7, "gpt-6.3-astra", 0, "ttft", 500, 98).
+			AddRow(start, "openai", 7, "gpt-6.2-sol", 0, "ttft", 1000, 60))
+	mock.ExpectQuery("FROM channel_monitor_v2_error_metrics_rollup").WillReturnRows(
+		sqlmock.NewRows([]string{"bucket", "platform", "group", "model", "ignored"}).
+			AddRow(start, "openai", 7, "gpt-6.3-astra", 2))
+
+	matrix, err := NewChannelMonitorV2Repository(db).GetMatrix(context.Background(), filter, cfg, service.ChannelMonitorV2GroupByPlatformGroupModel, false)
+	require.NoError(t, err)
+	require.NoError(t, mock.ExpectationsWereMet())
+	require.Len(t, matrix.Items, 2)
+	sol, astra := matrix.Items[0], matrix.Items[1]
+	require.Equal(t, "gpt-6.2-sol", sol.Model)
+	require.Equal(t, 0.60, sol.Metrics.SuccessRate)
+	require.Equal(t, int64(1000), *sol.Metrics.TTFT.P50Ms)
+	require.Equal(t, "critical", sol.Buckets[0].Health.Overall)
+	require.Equal(t, "gpt-6.3-astra", astra.Model)
+	require.Equal(t, 0.98, astra.Metrics.SuccessRate)
+	require.Zero(t, astra.Metrics.ErrorRate)
+	require.Equal(t, int64(500), *astra.Metrics.TTFT.P50Ms)
+	require.Equal(t, "healthy", astra.Buckets[0].Health.Overall)
 }
 
 func TestChannelMonitorV2HistogramPercentilesAreMergedFromCounts(t *testing.T) {

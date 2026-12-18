@@ -119,9 +119,66 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 		return strings.ToLower(channels[i].Name) < strings.ToLower(channels[j].Name)
 	})
 
+	byGroup := collectPlazaModels(channels, groups, s.pricingService)
+	officialMemo := make(map[string]*PlazaOfficialPricing)
+	out := make([]PlazaGroup, 0, len(groups))
+	for i := range groups {
+		g := &groups[i]
+		pg := byGroup[g.ID]
+		if len(pg.Models) == 0 {
+			continue
+		}
+		sort.SliceStable(pg.Models, func(i, j int) bool {
+			if pg.Models[i].Name != pg.Models[j].Name {
+				return pg.Models[i].Name < pg.Models[j].Name
+			}
+			return pg.Models[i].Platform < pg.Models[j].Platform
+		})
+		for j := range pg.Models {
+			s.fillDisplayPricing(ctx, &pg.Models[j], g)
+			pg.Models[j].Metadata = s.pricingService.plazaModelMetadata(pg.Models[j].Name, pg.Models[j].Platform)
+			pg.Models[j].OfficialPricing = s.lookupOfficialPricing(ctx, pg.Models[j].Name, officialMemo)
+		}
+		out = append(out, *pg)
+	}
+
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].RateMultiplier != out[j].RateMultiplier {
+			return out[i].RateMultiplier < out[j].RateMultiplier
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out, nil
+}
+
+// ScopeMonitor 仅查询用户可绑定分组内的广场模型，不接受客户端指定的原始模型名。
+func (s *ModelPlazaService) ScopeMonitor(ctx context.Context, filter *ChannelMonitorV2Filter, groups []Group) error {
+	filter.RestrictGroups = true
+	filter.AllowedGroupIDs = make([]int64, 0, len(groups))
+	filter.ExactModels = make(map[ChannelMonitorV2MatrixKey]struct{})
+	if len(groups) == 0 {
+		return nil
+	}
+	channels, err := s.channelRepo.ListAll(ctx)
+	if err != nil {
+		return fmt.Errorf("list channels: %w", err)
+	}
+	for id, group := range collectPlazaModels(channels, groups, nil) {
+		if len(group.Models) == 0 {
+			continue
+		}
+		filter.AllowedGroupIDs = append(filter.AllowedGroupIDs, id)
+		for _, model := range group.Models {
+			filter.ExactModels[ChannelMonitorV2MatrixKey{Platform: model.Platform, GroupID: id, Model: model.Name}] = struct{}{}
+		}
+	}
+	return nil
+}
+
+// 价格与监控共用同一份模型枚举规则。监控不需要查询全局价格或计算展示价。
+func collectPlazaModels(channels []Channel, groups []Group, pricingService *PricingService) map[int64]*PlazaGroup {
 	byGroup := make(map[int64]*PlazaGroup, len(groups))
 	groupEnt := make(map[int64]*Group, len(groups))
-	order := make([]int64, 0, len(groups))
 	for i := range groups {
 		g := &groups[i]
 		byGroup[g.ID] = &PlazaGroup{
@@ -144,7 +201,6 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 			LongContextPricingEnabled: g.LongContextPricingEnabled,
 		}
 		groupEnt[g.ID] = g
-		order = append(order, g.ID)
 	}
 
 	type modelKey struct {
@@ -160,7 +216,7 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 		}
 		ch.normalizeBillingModelSource()
 		supported := ch.SupportedModels()
-		fillGlobalPricingFallback(s.pricingService, supported)
+		fillGlobalPricingFallback(pricingService, supported)
 
 		for _, gid := range ch.GroupIDs {
 			pg, ok := byGroup[gid]
@@ -199,37 +255,8 @@ func (s *ModelPlazaService) ListGroups(ctx context.Context) ([]PlazaGroup, error
 		}
 	}
 
-	s.applyGroupModelAllowlists(byGroup, groupEnt, channels)
-
-	officialMemo := make(map[string]*PlazaOfficialPricing)
-	out := make([]PlazaGroup, 0, len(order))
-	for _, gid := range order {
-		pg := byGroup[gid]
-		if len(pg.Models) == 0 {
-			continue
-		}
-		sort.SliceStable(pg.Models, func(i, j int) bool {
-			if pg.Models[i].Name != pg.Models[j].Name {
-				return pg.Models[i].Name < pg.Models[j].Name
-			}
-			return pg.Models[i].Platform < pg.Models[j].Platform
-		})
-		g := groupEnt[gid]
-		for j := range pg.Models {
-			s.fillDisplayPricing(ctx, &pg.Models[j], g)
-			pg.Models[j].Metadata = s.pricingService.plazaModelMetadata(pg.Models[j].Name, pg.Models[j].Platform)
-			pg.Models[j].OfficialPricing = s.lookupOfficialPricing(ctx, pg.Models[j].Name, officialMemo)
-		}
-		out = append(out, *pg)
-	}
-
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].RateMultiplier != out[j].RateMultiplier {
-			return out[i].RateMultiplier < out[j].RateMultiplier
-		}
-		return out[i].Name < out[j].Name
-	})
-	return out, nil
+	applyGroupModelAllowlists(byGroup, groupEnt, channels, pricingService)
+	return byGroup
 }
 
 // fillDisplayPricing 把模型的展示定价换成实收口径：

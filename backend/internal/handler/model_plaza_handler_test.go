@@ -296,12 +296,27 @@ type plazaVaryGroupRepo struct{ service.GroupRepository }
 
 func (plazaVaryGroupRepo) ListActive(context.Context) ([]service.Group, error) { return nil, nil }
 
+func TestModelPlazaMonitorRequiresEnabledPlazaAndAuthenticatedViewer(t *testing.T) {
+	h := &ModelPlazaHandler{}
+	request := func() int {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/channel-monitor-v2/model-plaza", nil)
+		h.Monitor(c)
+		return w.Code
+	}
+	require.Equal(t, http.StatusNotFound, request())
+	h.settingService = service.NewSettingService(plazaVarySettingRepo{}, &config.Config{})
+	require.Equal(t, http.StatusUnauthorized, request())
+}
+
 func TestModelPlazaHandler_VaryKeepsCORSOrigin(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewModelPlazaHandler(
 		service.NewModelPlazaService(plazaVaryChannelRepo{}, plazaVaryGroupRepo{}, nil, nil, nil),
 		nil,
 		service.NewSettingService(plazaVarySettingRepo{}, &config.Config{}),
+		nil,
 	)
 	r := gin.New()
 	r.Use(middleware.CORS(config.CORSConfig{AllowedOrigins: []string{"https://a.example", "https://b.example"}}))
